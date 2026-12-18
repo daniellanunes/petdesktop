@@ -45,13 +45,13 @@ Não precisa instalar nada, nem Python. O Windows pode mostrar o aviso **"O Wind
 
 ### macOS
 
-1. Baixe o arquivo `pet-desktop-v...-macos.zip` em **[Releases](https://github.com/daniellanunes/petdesktop/releases/latest)** (ou gere o seu, veja [Gerando o app para Mac](#gerando-o-app-para-mac)).
-2. Extraia e arraste **Pet Desktop.app** para a pasta **Aplicativos**.
-3. Na primeira vez, clique com o **botão direito → Abrir** (o app não é assinado pela Apple, então o macOS avisa).
+1. Baixe o instalador `pet-desktop-v...-macos.dmg` em **[Releases](https://github.com/daniellanunes/petdesktop/releases)** (ou gere o seu, veja [Gerando o app para Mac](#gerando-o-app-para-mac)).
+2. Abra o `.dmg` e arraste **Pet Desktop** para a pasta **Aplicativos**.
+3. Na primeira vez, o macOS avisa que o app não é de um desenvolvedor identificado (ele não é assinado pela Apple). Vá em **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Mesmo Assim** (em versões mais antigas do macOS, basta **botão direito → Abrir**).
 
 O pet não aparece no Dock: o menu fica no ícone da **barra de menus**, lá em cima, perto do relógio.
 
-> Requer **macOS 12 ou mais novo** (Intel ou Apple Silicon).
+> Requer **macOS 12 ou mais novo**. O app é para Intel; em Mac com Apple Silicon (M1, M2...) ele roda pelo Rosetta 2, que o macOS oferece instalar na primeira vez.
 
 ## Como usar
 
@@ -168,7 +168,7 @@ O resultado fica em `dist\pet-desktop\pet-desktop.exe`, e o zip do release em `d
 ./scripts/build_macos.sh 1.1.0
 ```
 
-O resultado fica em `dist/Pet Desktop.app`, e o zip do release em `dist/pet-desktop-v1.1.0-macos.zip`. O script marca o app como `LSUIElement` (sem ícone no Dock) e o assina ad-hoc. O app gerado roda na arquitetura do Python usado no build (Intel ou Apple Silicon).
+O resultado fica em `dist/Pet Desktop.app`, com o instalador em `dist/pet-desktop-v1.1.0-macos.dmg` e o zip em `dist/pet-desktop-v1.1.0-macos.zip`. O script marca o app como `LSUIElement` (sem ícone no Dock) e o assina ad-hoc. O app gerado roda na arquitetura do Python usado no build (Intel ou Apple Silicon).
 
 O número passado em `-Versao` (ou para `build_macos.sh`) precisa ser igual ao `VERSAO` de `src/pet_desktop/atualizacao.py`: é com ele que o app compara as versões em "Verificar atualização".
 
