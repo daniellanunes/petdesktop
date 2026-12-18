@@ -33,6 +33,9 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QApplication, QWidget
 
+from pet_desktop import macos
+from pet_desktop.plataforma import FONTE_INTERFACE, FONTE_MONO
+
 __all__ = ["InfoDepuracao", "JanelaPet"]
 
 logger = logging.getLogger(__name__)
@@ -306,6 +309,7 @@ class _FaixaChaoJanela(QWidget):
             api.mostrar_sem_ativar(int(self.winId()))
         else:
             self.show()
+            self._aplicar_estilos_win32()
         self.manter_no_topo()
 
     def manter_no_topo(self) -> None:
@@ -313,6 +317,7 @@ class _FaixaChaoJanela(QWidget):
             return
         api = _api_janela()
         if api is None:
+            macos.trazer_para_frente(self)
             return
         api.definir_posicao(
             int(self.winId()),
@@ -369,12 +374,16 @@ class _FaixaChaoJanela(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        # macOS: janelas Qt.Tool somem quando o app perde o foco, a menos deste atributo.
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
     def _aplicar_estilos_win32(self) -> None:
         api = _api_janela()
         if api is None:
+            if macos.NO_MAC:
+                macos.configurar_janela(self, atravessavel=True)
             return
         hwnd = int(self.winId())
         exstyle = api.obter_exstyle(hwnd)
@@ -590,6 +599,7 @@ class JanelaPet(QWidget):
             api.mostrar_sem_ativar(self._hwnd())
         else:
             self.show()
+            self._aplicar_estilos_win32()
         self.manter_no_topo()
 
     def ocultar(self) -> None:
@@ -606,6 +616,7 @@ class JanelaPet(QWidget):
             self._faixa_chao.manter_no_topo()
         api = _api_janela()
         if api is None:
+            macos.trazer_para_frente(self)
             return
         api.definir_posicao(
             self._hwnd(),
@@ -806,6 +817,8 @@ class JanelaPet(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        # macOS: janelas Qt.Tool somem quando o app perde o foco, a menos deste atributo.
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setCursor(
             Qt.CursorShape.ArrowCursor
@@ -817,8 +830,11 @@ class JanelaPet(QWidget):
         return int(self.winId())
 
     def _aplicar_estilos_win32(self) -> None:
+        """Estilos nativos: WS_EX_* no Windows; nível/Spaces/ignoresMouseEvents no macOS."""
         api = _api_janela()
         if api is None:
+            if macos.NO_MAC:
+                macos.configurar_janela(self, atravessavel=self._atravessavel)
             return
         hwnd = self._hwnd()
         exstyle = api.obter_exstyle(hwnd)
@@ -952,7 +968,7 @@ class JanelaPet(QWidget):
         if texto:
             painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
             tamanho_px = max(9, min(12, round(self.height() * 0.105)))
-            fonte = QFont("Consolas")
+            fonte = QFont(FONTE_MONO)
             fonte.setStyleHint(QFont.StyleHint.Monospace)
             fonte.setPixelSize(tamanho_px)
             painter.setFont(fonte)
@@ -995,7 +1011,7 @@ class JanelaPet(QWidget):
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
 
         tamanho_px = max(10, min(20, round(self.height() * 0.16)))
-        fonte = QFont("Segoe UI")
+        fonte = QFont(FONTE_INTERFACE)
         fonte.setPixelSize(tamanho_px)
         fonte.setWeight(QFont.Weight.DemiBold)
         painter.setFont(fonte)

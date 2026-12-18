@@ -2,7 +2,8 @@
 
 Ordem obrigatória de inicialização (ver docs/ARQUITETURA.md §4.7 e §6):
 1. Configurar variáveis de ambiente de DPI antes de criar o ``QApplication``.
-2. Garantir instância única no Windows via mutex nomeado (``CreateMutexW``).
+2. Garantir instância única: mutex nomeado (``CreateMutexW``) no Windows,
+   trava de arquivo (``flock``) no macOS.
 3. Criar ``QApplication`` e chamar ``setQuitOnLastWindowClosed(False)``.
 4. Montar ``Aplicacao`` (chão, sprites, comportamento, movimento, janela e bandeja)
    e iniciar o loop.
@@ -23,6 +24,7 @@ from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QCursor, QDesktopServices, QFont, QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from pet_desktop import macos
 from pet_desktop.atualizacao import Resultado, VerificadorAtualizacao
 from pet_desktop.bandeja import Bandeja, criar_icone_padrao
 from pet_desktop.brincadeira import Brincadeira, EstadoPet, Ordem, Tipo, brincadeiras_da_especie
@@ -41,6 +43,7 @@ from pet_desktop.janela import JanelaPet
 from pet_desktop.janela_brinquedo import JanelaBrinquedo
 from pet_desktop.janela_mao import JanelaMao
 from pet_desktop.movimento import Movimento
+from pet_desktop.plataforma import FONTE_INTERFACE, TravaArquivo
 from pet_desktop.sprites import DefinicaoPet, Sprites, listar_pets, pasta_assets
 
 __all__ = ["Aplicacao", "PetVivo", "configurar_ambiente_dpi", "main"]
@@ -92,17 +95,19 @@ def configurar_ambiente_dpi() -> None:
 
 
 class _InstanciaUnica:
-    """Garante uma única instância do app no Windows usando CreateMutexW."""
+    """Garante uma única instância do app: CreateMutexW no Windows, flock nos outros sistemas."""
 
     def __init__(self, nome: str = _NOME_MUTEX) -> None:
         self._nome = nome
         self._handle: int | None = None
         self._kernel32: ctypes.WinDLL | None = None
+        self._trava: TravaArquivo | None = None
 
     def adquirir(self) -> bool:
         """Retorna True se esta for a única instância; False se já houver outra."""
         if sys.platform != "win32":
-            return True
+            self._trava = TravaArquivo("pet-desktop.instancia")
+            return self._trava.adquirir()
         from ctypes import wintypes
 
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -125,6 +130,9 @@ class _InstanciaUnica:
         return True
 
     def liberar(self) -> None:
+        if self._trava is not None:
+            self._trava.liberar()
+            self._trava = None
         if self._handle is not None and self._kernel32 is not None:
             self._kernel32.CloseHandle(self._handle)
             self._handle = None
@@ -1129,7 +1137,7 @@ class Aplicacao(QObject):
         caixa = QMessageBox()
         caixa.setWindowTitle("pet-desktop")
         caixa.setWindowIcon(_criar_icone_pet(self.selecionado.sprites))
-        fonte = QFont("Segoe UI")
+        fonte = QFont(FONTE_INTERFACE)
         fonte.setPixelSize(round(13 * max(1.0, self.selecionado.vigia.estado.monitor.escala)))
         caixa.setFont(fonte)
         caixa.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
@@ -1497,6 +1505,8 @@ def main(argv: list[str] | None = None) -> int:
         app.setOrganizationName("PetDesktop")
         app.setApplicationName("pet-desktop")
         app.setQuitOnLastWindowClosed(False)
+        # macOS: sem ícone no Dock nem no Cmd+Tab; o controle fica na barra de menus.
+        macos.ocultar_icone_do_dock()
 
         aplicacao = Aplicacao(app)
         app.aboutToQuit.connect(aplicacao.limpar_recursos)
