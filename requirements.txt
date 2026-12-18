@@ -1,0 +1,9 @@
+# pet-desktop — Python 3.12, somente Windows 10/11
+# Instalar: python -m pip install -r requirements.txt
+
+# --- Execução ---
+PySide6-Essentials>=6.8,<7
+
+# --- Desenvolvimento e build ---
+pytest>=8
+pyinstaller>=6.10

@@ -1,0 +1,27 @@
+# Ambiente Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Build (PyInstaller)
+build/
+dist/
+*.spec
+
+# Logs e configuração local
+logs/
+*.log
+
+# Backups e ferramentas locais de desenvolvimento
+*.bak
+.backup-claude/
+.agentes-hub/
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Quadros intermediários dos GIFs do README (tools/gerar_midia_readme.py)
+docs/midia/_quadros/

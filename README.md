@@ -1,0 +1,175 @@
+<p align="center">
+  <img src="docs/midia/banner.png" alt="pet-desktop: bichinhos em pixel art andando em cima da barra de tarefas" width="100%">
+</p>
+
+<p align="center">
+  <b>Um bichinho de estimação em pixel art que mora na sua área de trabalho do Windows.</b><br>
+  Ele usa a barra de tarefas como chão: anda, senta, dorme, gosta de carinho e corre atrás da bolinha que você joga com o mouse.
+</p>
+
+<p align="center">
+  <a href="https://github.com/daniellanunes/petdesktop/releases/latest"><b>⬇️ Baixar para Windows</b></a>
+  &nbsp;·&nbsp;
+  <a href="#como-usar">Como usar</a>
+  &nbsp;·&nbsp;
+  <a href="#rodando-a-partir-do-código">Rodar pelo código</a>
+</p>
+
+---
+
+<p align="center">
+  <img src="docs/midia/demo.gif" alt="Salsichinha e labrador passeando, gatinho recebendo carinho e siamês dormindo" width="760">
+</p>
+
+## O que ele faz
+
+- 🐾 **Anda em cima da barra de tarefas**, sempre por cima das janelas, sem roubar o foco e sem aparecer no Alt+Tab.
+- 🐶🐱 **25 pets para escolher:** gatos e cachorros de várias raças e cores, cada raça com um formato próprio.
+- 🖱️ **Carinho com o mouse:** deixe o cursor parado em cima dele. Ele senta, fecha os olhos e solta coraçõezinhos. Se o carinho durar bastante, ele pega no sono.
+- 🎾 **Brincar de verdade:** o brinquedo fica na sua mão e você joga arrastando o mouse. O cachorro busca a bolinha e traz de volta.
+- 🖥️ **Vários monitores:** escolha em qual tela o pet vai morar. Ele lembra da escolha na próxima vez.
+- ✋ **Pegar no colo:** arraste o pet com o mouse. Se soltar no alto, ele cai até a barra.
+- 💤 **Vida própria:** ele alterna sozinho entre ficar parado, andar, sentar e dormir.
+- 🎮 **Some em tela cheia:** se você estiver num jogo ou vendo um vídeo, ele se esconde e depois volta.
+
+## Download
+
+1. Vá em **[Releases](https://github.com/daniellanunes/petdesktop/releases/latest)** e baixe `pet-desktop-v1.0.0-windows.zip`.
+2. Extraia o zip em qualquer pasta.
+3. Abra `pet-desktop\pet-desktop.exe`.
+
+Não precisa instalar nada, nem Python. O Windows pode mostrar o aviso **"O Windows protegeu o computador"**, porque o executável não tem assinatura digital: clique em **Mais informações → Executar assim mesmo**.
+
+> Requer **Windows 10 ou 11** (64 bits).
+
+## Como usar
+
+Tudo fica no menu: clique com o **botão direito no pet** ou no **ícone da bandeja**, ao lado do relógio.
+
+<p align="center">
+  <img src="docs/midia/menu.png" alt="Menu do pet: Trocar pet > Cachorro > Salsichinha > cores" width="600">
+</p>
+
+| Item do menu | O que faz |
+|---|---|
+| **Brincar** | Bolinha, ossinho e petisco para cachorros; novelo, cordinha, laser e peixinho para gatos; e "Chamar aqui". |
+| **Ocultar pet / Pausar** | Esconde o pet ou congela ele no lugar. |
+| **Velocidade** | Lenta, normal, rápida ou turbo. |
+| **Tela** | Lista os monitores conectados; escolha onde o pet vai ficar. |
+| **Trocar pet** | **Animal ▸ Raça ▸ Cor.** A troca é na hora e o pet continua no mesmo lugar. |
+| **Ignorar cliques** | O mouse passa "através" do pet (bom para não atrapalhar o trabalho). |
+| **Iniciar com o Windows** | Abre o pet sozinho quando você liga o computador. |
+
+### Interações com o mouse
+
+| Você faz | O pet faz |
+|---|---|
+| Deixa o mouse parado em cima dele | Senta, fecha os olhos e pede mais carinho ("prrr ♥", "au! ♥"). Com carinho bastante, ele dorme. |
+| Um clique | Para e mia ou late para você. |
+| Clique duplo | Sai correndo (ou acorda, se estiver dormindo). |
+| Arrasta | Pega o pet no colo. Ao soltar, ele cai até a barra de tarefas. |
+
+### Brincar com o mouse
+
+<p align="center">
+  <img src="docs/midia/brincar.gif" alt="A bolinha sai da mão (cursor), o cachorro busca e traz de volta" width="760">
+</p>
+
+1. No menu, escolha **Brincar ▸ Jogar bolinha** (ou ossinho, novelo, petisco, peixinho).
+2. O brinquedo **gruda no cursor**, e o pet fica olhando, animado.
+3. **Segure o botão esquerdo, arraste e solte.** O brinquedo sai na direção e com a força do seu movimento. Um clique sem arrastar só deixa ele cair.
+4. Com a **bolinha**, o cachorro busca, traz até o seu mouse e a bola volta para a sua mão: é só jogar de novo. O **ossinho** ele fica roendo, e o **petisco** ele come.
+5. **Botão direito** encerra a brincadeira.
+
+Enquanto o brinquedo está na mão, o clique não vai para a área de trabalho nem para outra janela.
+
+## Os pets
+
+Cada raça tem formato e tamanho próprios (o salsichinha é comprido e baixinho, o labrador e o Maine Coon são grandões, o pinscher é pequenininho), e cada cor é uma variação da raça.
+
+<p align="center">
+  <img src="docs/midia/racas.png" alt="Tabela com todas as raças e cores de gatos e cachorros" width="820">
+</p>
+
+Todos têm as mesmas animações:
+
+<p align="center">
+  <img src="docs/midia/animacoes.png" alt="Animações: parado, andando, sentado, dormindo, carinho, no colo e caindo" width="820">
+</p>
+
+## Rodando a partir do código
+
+Requisitos: **Windows 10/11** e **Python 3.11 ou mais novo**.
+
+```powershell
+git clone https://github.com/daniellanunes/petdesktop.git
+cd petdesktop
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
+$env:PYTHONPATH = "src"
+.\.venv\Scripts\python -m pet_desktop
+```
+
+Ou, de uma vez (cria a `.venv`, instala as dependências e abre em modo de desenvolvimento):
+
+```powershell
+.\scripts\run_dev.cmd
+```
+
+O **modo dev** (`python -m pet_desktop --dev`) mostra logs detalhados (em `logs/dev.log`), uma camada visual de depuração (linha do chão, área clicável, estado da animação) e liga o atalho **Ctrl+Alt+Q** para fechar. Roteiro de teste manual: [docs/TESTE-DEV.md](docs/TESTE-DEV.md).
+
+### Testes
+
+```powershell
+.\.venv\Scripts\python -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python -m pytest -q
+```
+
+### Gerando o executável
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Versao 1.0.0
+```
+
+O resultado fica em `dist\pet-desktop\pet-desktop.exe`, e o zip do release em `dist\pet-desktop-v1.0.0-windows.zip` (PyInstaller `--onedir`, que abre mais rápido e gera menos alarme falso de antivírus que `--onefile`).
+
+## Criando e editando pets
+
+Os sprites são gerados por código, em pixel art 32×32, sem depender de nenhum programa de desenho:
+
+| Script | O que gera |
+|---|---|
+| `tools/gerar_sprites_placeholder.py` | Gatos e cachorros por **raça** (formato) × **cor** (paleta). Para criar uma cor nova, basta uma linha em `VARIANTES`. |
+| `tools/gerar_pinscher.py` | O pinscher, derivado do desenho da Capitu. |
+| `tools/gerar_capitu.py` | A Capitu, uma cachorrinha desenhada à parte. |
+| `tools/gerar_midia_readme.py` | As imagens e os GIFs deste README. |
+
+Cada pet é uma pasta em `assets/<id>/` com a folha de sprites (`<id>.png`) e um JSON que diz o nome, a espécie, a raça e a cor (é isso que monta o menu), o tamanho do quadro, o zoom, a velocidade, a "voz" (`miau`, `au`), as animações (linha, quadros, fps) e as regras de comportamento (quanto tempo fica em cada estado e para qual estado vai depois). Qualquer pasta válida em `assets/` aparece sozinha no menu.
+
+## Como funciona por dentro
+
+- **Python 3.12 + PySide6 (Qt)**: janela transparente por pixel, sempre no topo, sem foco e fora da barra de tarefas.
+- **Win32 via `ctypes`**: monitores, DPI por monitor, posição da barra de tarefas e detecção de tela cheia.
+- **O chão** é a borda de cima da área útil de cada monitor (`rcWork`). Se a barra estiver na lateral ou oculta, o pet anda na borda de baixo da tela.
+- **Tudo em pixels físicos** (Per-Monitor DPI v2): o pixel art fica nítido em qualquer escala.
+- A lógica (comportamento, física, brincadeiras) é Python puro e tem testes automatizados. Detalhes em [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
+
+```
+src/pet_desktop/
+  main.py             orquestra tudo (loop, carinho, telas, brincadeiras)
+  comportamento.py    máquina de estados: parado, andando, sentado, dormindo...
+  movimento.py        posição, física da queda e arrasto
+  barra_tarefas.py    monitores, DPI e o "chão"
+  sprites.py          carrega os pets (JSON + PNG) e anima os quadros
+  janela.py           janela transparente do pet
+  bandeja.py          ícone da bandeja e menu
+  brincadeira.py      lógica das brincadeiras
+  janela_brinquedo.py desenha o brinquedo
+  janela_mao.py       "mão" que segura o brinquedo e pega o clique de arremesso
+```
+
+## Limitações conhecidas
+
+- Só funciona no **Windows** (10 e 11).
+- Com a barra de tarefas em **ocultar automaticamente**, o pet anda na borda de baixo da tela.
+- O executável não é assinado digitalmente, por isso aparece o aviso do SmartScreen na primeira vez.

@@ -1,0 +1,105 @@
+{
+  "versao": 1,
+  "id": "siames_blue",
+  "nome": "Siamês (Blue point (azulado))",
+  "especie": "Gato",
+  "raca": "Siamês",
+  "cor": "Blue point (azulado)",
+  "ordem": 5,
+  "voz": "miau",
+  "folha": "siames_blue.png",
+  "quadro": {
+    "largura": 32,
+    "altura": 32
+  },
+  "direcao_arte": "direita",
+  "margem_pe": 2,
+  "zoom_base": 3,
+  "velocidade": 22,
+  "animacoes": {
+    "parado": {
+      "linha": 0,
+      "quadros": 2,
+      "fps": 2,
+      "loop": true
+    },
+    "andando": {
+      "linha": 1,
+      "quadros": 4,
+      "fps": 8,
+      "loop": true
+    },
+    "sentado": {
+      "linha": 2,
+      "quadros": 2,
+      "fps": 2,
+      "loop": true
+    },
+    "dormindo": {
+      "linha": 3,
+      "quadros": 2,
+      "fps": 1.5,
+      "loop": true
+    },
+    "caindo": {
+      "linha": 4,
+      "quadros": 1,
+      "fps": 4,
+      "loop": true
+    },
+    "arrastado": {
+      "linha": 5,
+      "quadros": 1,
+      "fps": 4,
+      "loop": true
+    },
+    "carinho": {
+      "linha": 6,
+      "quadros": 2,
+      "fps": 2.5,
+      "loop": true
+    }
+  },
+  "comportamento": {
+    "parado": {
+      "duracao": [
+        1,
+        3
+      ],
+      "proximos": {
+        "andando": 5,
+        "sentado": 3
+      }
+    },
+    "andando": {
+      "duracao": [
+        3,
+        10
+      ],
+      "proximos": {
+        "parado": 4,
+        "sentado": 2,
+        "andando": 4
+      }
+    },
+    "sentado": {
+      "duracao": [
+        6,
+        16
+      ],
+      "proximos": {
+        "parado": 3,
+        "dormindo": 2
+      }
+    },
+    "dormindo": {
+      "duracao": [
+        20,
+        60
+      ],
+      "proximos": {
+        "sentado": 1
+      }
+    }
+  }
+}
