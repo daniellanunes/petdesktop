@@ -35,7 +35,7 @@
 
 ## Download
 
-1. Vá em **[Releases](https://github.com/daniellanunes/petdesktop/releases/latest)** e baixe `pet-desktop-v1.0.0-windows.zip`.
+1. Vá em **[Releases](https://github.com/daniellanunes/petdesktop/releases/latest)** e baixe o arquivo `pet-desktop-v...-windows.zip` da versão mais recente.
 2. Extraia o zip em qualquer pasta.
 3. Abra `pet-desktop\pet-desktop.exe`.
 
@@ -135,10 +135,12 @@ O **modo dev** (`python -m pet_desktop --dev`) mostra logs detalhados (em `logs/
 ### Gerando o executável
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Versao 1.0.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Versao 1.1.0
 ```
 
-O resultado fica em `dist\pet-desktop\pet-desktop.exe`, e o zip do release em `dist\pet-desktop-v1.0.0-windows.zip` (PyInstaller `--onedir`, que abre mais rápido e gera menos alarme falso de antivírus que `--onefile`).
+O resultado fica em `dist\pet-desktop\pet-desktop.exe`, e o zip do release em `dist\pet-desktop-v1.1.0-windows.zip` (PyInstaller `--onedir`, que abre mais rápido e gera menos alarme falso de antivírus que `--onefile`).
+
+O número passado em `-Versao` precisa ser igual ao `VERSAO` de `src/pet_desktop/atualizacao.py`: é com ele que o app compara as versões em "Verificar atualização".
 
 ## Criando e editando pets
 
