@@ -9,7 +9,9 @@ O módulo só é importado em modo dev. Ele não altera a lógica do domínio:
   tempo de execução, e só registra quando o valor muda.
 - Instância única via mutex nomeado próprio do modo dev. O nome é diferente do
   mutex de ``main()``, para não bloquear a própria instância.
-- Atalho global Ctrl+Alt+Q para encerrar (``RegisterHotKey``).
+- Atalho global Ctrl+Alt+Q para encerrar (``RegisterHotKey``). Só no Windows; no
+  macOS um atalho global exigiria permissão de Acessibilidade, então use "Sair" no
+  menu. No macOS a instância única é uma trava de arquivo (``flock``).
 
 Exceção consciente à regra de "um único thread" (ARQUITETURA §3): o atalho
 roda num thread auxiliar com fila de mensagens própria. O thread não toca em
@@ -31,9 +33,11 @@ import logging.handlers
 import os
 import sys
 import threading
-from ctypes import wintypes
 from pathlib import Path
 from typing import Any, Callable
+
+if sys.platform == "win32":
+    from ctypes import wintypes
 
 dev_mode: bool = False
 
@@ -181,12 +185,21 @@ def _win32() -> tuple[Any, Any]:
     return _win32_cache
 
 
-def adquirir_instancia_unica(nome: str = NOME_MUTEX) -> int:
-    """Cria o mutex nomeado e devolve o handle.
+def adquirir_instancia_unica(nome: str = NOME_MUTEX) -> Any:
+    """Cria o mutex nomeado (Windows) ou a trava de arquivo (macOS) e devolve o handle.
 
     Levanta ``JaEmExecucaoError`` se outra instância dev já o tiver, ou ``OSError``
     se a chamada Win32 falhar.
     """
+    if sys.platform != "win32":
+        from pet_desktop.plataforma import TravaArquivo
+
+        trava = TravaArquivo("pet-desktop.dev")
+        if not trava.adquirir():
+            raise JaEmExecucaoError(
+                "O pet_desktop já está rodando em modo dev. Encerre-o (menu > Sair) antes de abrir outro."
+            )
+        return trava
     k32, _ = _win32()
     handle = k32.CreateMutexW(None, False, nome)
     erro = ctypes.get_last_error()
@@ -200,7 +213,10 @@ def adquirir_instancia_unica(nome: str = NOME_MUTEX) -> int:
     return int(handle)
 
 
-def _liberar_mutex(handle: int | None) -> None:
+def _liberar_mutex(handle: Any) -> None:
+    if handle is not None and hasattr(handle, "liberar"):
+        handle.liberar()
+        return
     if handle:
         k32, _ = _win32()
         k32.CloseHandle(handle)
@@ -459,7 +475,7 @@ def instrumentar_comportamento() -> None:
 
 
 class SessaoDev:
-    def __init__(self, arquivo_log: Path | None, mutex: int | None, atalho: AtalhoGlobal | None) -> None:
+    def __init__(self, arquivo_log: Path | None, mutex: Any, atalho: AtalhoGlobal | None) -> None:
         self.arquivo_log = arquivo_log
         self._mutex = mutex
         self._atalho = atalho
@@ -496,7 +512,7 @@ def ativar() -> SessaoDev:
         sys.version.split()[0], versao_qt, os.getpid(), arquivo_log or "(só console)",
     )
 
-    mutex: int | None
+    mutex: Any
     try:
         mutex = adquirir_instancia_unica()
     except JaEmExecucaoError:
@@ -510,7 +526,10 @@ def ativar() -> SessaoDev:
     instrumentar_barra_tarefas()
 
     atalho: AtalhoGlobal | None = AtalhoGlobal(MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_Q, _pedir_encerramento)
-    if atalho.iniciar():
+    if sys.platform != "win32":
+        log.info("Atalho global Ctrl+Alt+Q só existe no Windows; para encerrar use 'Sair' no menu do pet.")
+        atalho = None
+    elif atalho.iniciar():
         log.info("Atalho global Ctrl+Alt+Q registrado (encerra o app).")
     else:
         log.warning(

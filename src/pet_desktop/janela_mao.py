@@ -18,6 +18,8 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import QWidget
 
+from pet_desktop import macos
+
 __all__ = ["JanelaMao"]
 
 _WM_MOUSEACTIVATE = 0x0021
@@ -41,6 +43,7 @@ class JanelaMao(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setFixedSize(_TAMANHO, _TAMANHO)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
@@ -57,6 +60,8 @@ class JanelaMao(QWidget):
             self.move(destino_x, destino_y)
         if not self.isVisible():
             self.show()
+            # macOS: um nível acima do pet e do brinquedo, para a mão sempre ganhar o clique.
+            macos.configurar_janela(self, atravessavel=False, nivel=macos.NIVEL_STATUS + 1)
         self.raise_()  # o pet e o brinquedo também ficam no topo; a mão tem que ganhar
 
     def esconder(self) -> None:
@@ -68,7 +73,7 @@ class JanelaMao(QWidget):
     # -- eventos -----------------------------------------------------------------
 
     def paintEvent(self, _evento: QPaintEvent) -> None:  # noqa: N802 (nome do Qt)
-        # Alfa 1/255: invisível, mas o Windows só entrega clique a pixel com alfa > 0.
+        # Alfa 1/255: invisível, mas o Windows (e o macOS) só entregam clique a pixel com alfa > 0.
         p = QPainter(self)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(0, 0, 0, 1))

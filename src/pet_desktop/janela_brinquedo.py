@@ -13,6 +13,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
+from . import macos
 from .brincadeira import Brinquedo, Tipo
 
 __all__ = ["JanelaBrinquedo"]
@@ -34,6 +35,7 @@ class JanelaBrinquedo(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._b: Brinquedo | None = None
         self._origem = QPointF(0, 0)
@@ -55,6 +57,7 @@ class JanelaBrinquedo(QWidget):
             self.move(x0, y0)
         if not self.isVisible():
             self.show()
+            macos.configurar_janela(self, atravessavel=True)
         self.update()
 
     def esconder(self) -> None:
