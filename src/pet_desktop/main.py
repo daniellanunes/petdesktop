@@ -11,18 +11,21 @@ Ordem obrigatória de inicialização (ver docs/ARQUITETURA.md §4.7 e §6):
 from __future__ import annotations
 
 import ctypes
+import json
 import logging
+import random
 import os
 import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QSettings, Qt, QTimer
-from PySide6.QtGui import QCursor, QIcon
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl
+from PySide6.QtGui import QCursor, QDesktopServices, QFont, QIcon
+from PySide6.QtWidgets import QApplication, QMessageBox
 
+from pet_desktop.atualizacao import Resultado, VerificadorAtualizacao
 from pet_desktop.bandeja import Bandeja, criar_icone_padrao
-from pet_desktop.brincadeira import Brincadeira, EstadoPet, Tipo, brincadeiras_da_especie
+from pet_desktop.brincadeira import Brincadeira, EstadoPet, Ordem, Tipo, brincadeiras_da_especie
 from pet_desktop.barra_tarefas import (
     EstadoChao,
     Monitor,
@@ -33,13 +36,14 @@ from pet_desktop.barra_tarefas import (
     tela_cheia_ativa,
 )
 from pet_desktop.comportamento import Comportamento, Direcao, Estado, PerfilComportamento
+from pet_desktop.convivio import Agenda, Convivio, Participante, escolher_tipo
 from pet_desktop.janela import JanelaPet
 from pet_desktop.janela_brinquedo import JanelaBrinquedo
 from pet_desktop.janela_mao import JanelaMao
 from pet_desktop.movimento import Movimento
 from pet_desktop.sprites import DefinicaoPet, Sprites, listar_pets, pasta_assets
 
-__all__ = ["Aplicacao", "configurar_ambiente_dpi", "main"]
+__all__ = ["Aplicacao", "PetVivo", "configurar_ambiente_dpi", "main"]
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +54,7 @@ _FPS_PADRAO = 30
 _DT_MAXIMO = 0.1
 _INTERVALO_AMBIENTE_MS = 1000
 _INTERVALO_REAFIRMAR_TOPO_S = 5.0
+MAXIMO_PETS = 6  # pets ao mesmo tempo na tela
 
 # Carinho: mouse parado em cima do pet.
 _CARINHO_INICIO_S = 1.2        # tempo com o mouse em cima até o pet reagir
@@ -160,44 +165,25 @@ def _criar_icone_pet(sprites: Sprites) -> QIcon:
 # ---------------------------------------------------------------------------
 
 
-class Aplicacao(QObject):
-    """Liga chão, comportamento, física, sprites, janela e bandeja."""
+class PetVivo(QObject):
+    """Um pet na tela: chão, comportamento, física, sprites, janela, carinho e brincadeiras.
+
+    Os controles globais (velocidade, pausa, ocultar, ignorar cliques, tela cheia), o menu
+    e os timers ficam na ``Aplicacao``, que pode ter vários pets ao mesmo tempo.
+    """
 
     def __init__(
         self,
-        app: QApplication,
-        pasta: Path | None = None,
+        pai: Aplicacao,
+        definicao: DefinicaoPet,
         *,
-        fps: int = _FPS_PADRAO,
-        dev_mode: bool | None = None,
+        monitor: str = "",
+        x: float | None = None,
+        fracao: float | None = None,
     ) -> None:
-        super().__init__()
-        self.app = app
-        self.settings = QSettings("PetDesktop", "pet-desktop")
-        self.pasta_assets = pasta if pasta is not None else pasta_assets()
-        self._dev_mode = _em_modo_dev() if dev_mode is None else bool(dev_mode)
-        self._depuracao_visivel = self._dev_mode
-
-        definicoes = listar_pets(self.pasta_assets)
-        if not definicoes:
-            raise RuntimeError(f"Nenhum pet válido encontrado em {self.pasta_assets}")
-        self.pets: dict[str, DefinicaoPet] = {d.id: d for d in definicoes}
-
-        pet_salvo = str(self.settings.value("pet_atual", "gato"))
-        if pet_salvo in self.pets:
-            pet_inicial = pet_salvo
-        elif "gato" in self.pets:
-            pet_inicial = "gato"
-        else:
-            pet_inicial = definicoes[0].id
-
-        self._fator_velocidade = self._ler_velocidade_salva()
-        self._atravessavel = self._ler_bool_salvo("atravessavel", False)
-        self._pausado = False
-        self._visivel_usuario = True
-        self._em_tela_cheia = False
+        super().__init__(pai)
+        self.pai = pai
         self._arrastando = False
-        self._encerrando = False
 
         # Estado do carinho (mouse parado em cima do pet)
         self._tempo_sobre = 0.0
@@ -215,16 +201,23 @@ class Aplicacao(QObject):
         self._mult_anim_brincadeira = 1.0
         self._pos_menu_pet: tuple[int, int, float] | None = None
 
-        # Medição inicial do chão (sempre após o QApplication existir).
+        # Convívio com outro pet (pega-pega, lutinha...): a Aplicacao manda as ordens.
+        self._convivio: Convivio | None = None
+        self._ordem_convivio: Ordem | None = None
+
+        # Cada pet acompanha o chão da sua própria tela.
         self.vigia = VigiaChao(intervalo=_INTERVALO_AMBIENTE_MS / 1000.0)
-        self._restaurar_monitor_salvo()
+        self._restaurar_monitor(monitor)
         estado_chao = self.vigia.estado
 
         self.definicao: DefinicaoPet
         self.sprites: Sprites
         self.comportamento: Comportamento
         self.movimento: Movimento
-        self._montar_pet(self.pets[pet_inicial], estado_chao, preservar_x=None)
+        self._montar_pet(definicao, estado_chao, preservar_x=x)
+        if x is None and fracao is not None:
+            chao = estado_chao.chao
+            self.movimento.posicionar(chao.esquerda + max(0.0, chao.largura - self.sprites.largura) * fracao)
 
         # Janela do pet
         self.janela = JanelaPet(atravessavel=self._atravessavel, dev_mode=self._dev_mode)
@@ -236,87 +229,71 @@ class Aplicacao(QObject):
         self.janela.arrasto_movido.connect(self._ao_mover_arrasto)
         self.janela.arrasto_finalizado.connect(self._ao_finalizar_arrasto)
         self.janela.menu_contexto_solicitado.connect(self._ao_abrir_menu_contexto)
-
-        # Bandeja
-        self.sprites.tocar(self._animacao_atual(), self.comportamento.direcao)
-        icone = _criar_icone_pet(self.sprites)
-        ordem_especies = {"Gato": 0, "Cachorro": 1}
-        definicoes_menu = sorted(
-            definicoes,
-            key=lambda d: (
-                ordem_especies.get(d.especie, 9),
-                d.especie,
-                d.id not in ("gato", "capitu"),  # pets "da casa" primeiro
-                d.ordem,  # ordem do gerador: raças agrupadas, cores na sequência
-                d.id,
-            ),
-        )
-        lista_pets = [(d.id, d.nome, d.especie, d.raca, d.cor) for d in definicoes_menu]
-        self.bandeja = Bandeja(
-            icone,
-            lista_pets,
-            self.definicao.id,
-            velocidade_inicial=self._fator_velocidade,
-            atravessavel_inicial=self._atravessavel,
-            escala_dpi=estado_chao.monitor.escala,
-            dev_mode=self._dev_mode,
-            depuracao_inicial=self._depuracao_visivel,
-            parent=self,
-        )
-        self.bandeja.alternar_visibilidade.connect(self.alternar_visibilidade)
-        self.bandeja.pausar_alternado.connect(self.pausar)
-        self.bandeja.velocidade_alterada.connect(self.definir_velocidade)
-        self.bandeja.atravessavel_alternado.connect(self.definir_atravessavel)
-        self.bandeja.pet_escolhido.connect(self.trocar_pet)
-        self.bandeja.brincadeira_escolhida.connect(self.iniciar_brincadeira)
-        self.bandeja.parar_brincadeira.connect(self.parar_brincadeira)
-        self._atualizar_menu_brincar()
-        self.bandeja.definir_fonte_monitores(self._opcoes_monitores)
-        self.bandeja.monitor_escolhido.connect(self.mover_para_monitor)
         if self._dev_mode:
-            self.bandeja.depuracao_alternada.connect(self.definir_depuracao_visivel)
-            self.bandeja.reiniciar_posicao.connect(self.reiniciar_posicao)
-        self.bandeja.sair.connect(self.encerrar)
-        self.bandeja.mostrar()
+            self.janela.definir_depuracao_visivel(self._depuracao_visivel)
 
-        # Primeiro quadro e exibição
+        self.sprites.tocar(self._animacao_atual(), self.comportamento.direcao)
         self._apresentar_agora()
-        self.janela.exibir()
+        if self._visivel_usuario and not self._em_tela_cheia:
+            self.janela.exibir()
 
-        # Timers
-        agora = time.perf_counter()
-        self._ultimo_tick = agora
-        self._proximo_topo = agora + _INTERVALO_REAFIRMAR_TOPO_S
+    # -- O que vem da Aplicacao (vale para todos os pets) ---------------------
 
-        intervalo_ms = max(16, round(1000 / max(1, min(int(fps), 60))))
-        self._timer_loop = QTimer(self)
-        self._timer_loop.setTimerType(Qt.TimerType.PreciseTimer)
-        self._timer_loop.setInterval(intervalo_ms)
-        self._timer_loop.timeout.connect(self._tick)
+    @property
+    def _dev_mode(self) -> bool:
+        return self.pai._dev_mode
 
-        self._timer_ambiente = QTimer(self)
-        self._timer_ambiente.setTimerType(Qt.TimerType.CoarseTimer)
-        self._timer_ambiente.setInterval(_INTERVALO_AMBIENTE_MS)
-        self._timer_ambiente.timeout.connect(self._checar_ambiente)
-        self._timer_ambiente.start()
+    @property
+    def _depuracao_visivel(self) -> bool:
+        return self.pai._depuracao_visivel
 
-        self._checar_ambiente()
-        self._atualizar_execucao_loop()
+    @property
+    def _fator_velocidade(self) -> float:
+        return self.pai._fator_velocidade
+
+    @property
+    def _atravessavel(self) -> bool:
+        return self.pai._atravessavel
+
+    @property
+    def _pausado(self) -> bool:
+        return self.pai._pausado
+
+    @property
+    def _visivel_usuario(self) -> bool:
+        return self.pai._visivel_usuario
+
+    @property
+    def _em_tela_cheia(self) -> bool:
+        return self.pai._em_tela_cheia
+
+    @property
+    def settings(self) -> QSettings:
+        return self.pai.settings
+
+    @property
+    def id(self) -> str:
+        return self.definicao.id
+
+    @property
+    def monitor_nome(self) -> str:
+        return self.vigia.estado.monitor.nome or ""
+
+    @property
+    def monitor_chave(self) -> str:
+        monitor = self.vigia.estado.monitor
+        return monitor.nome or str(monitor.handle)
 
     # -- Controles públicos --------------------------------------------------
 
-    @property
-    def dev_mode(self) -> bool:
-        """Indica se a aplicação está rodando com os recursos de desenvolvimento."""
-        return self._dev_mode
-
     def trocar_pet(self, pet_id: str) -> None:
         """Troca o pet ativo em tempo real, preservando a posição horizontal."""
-        nova_definicao = self.pets.get(pet_id)
+        nova_definicao = self.pai.pets.get(pet_id)
         if nova_definicao is None or nova_definicao.id == self.definicao.id:
             return
 
         self._cancelar_arrasto_se_ativo()
+        self.pai.cancelar_convivio_de(self)
         self._encerrar_brincadeira()
         self._encerrar_carinho(reagir=False)
         x_anterior = self.movimento.x
@@ -324,11 +301,9 @@ class Aplicacao(QObject):
         self.janela.definir_tamanho(self.sprites.largura, self.sprites.altura)
 
         self.sprites.tocar(self._animacao_atual(), self.comportamento.direcao)
-        self.bandeja.atualizar_icone(_criar_icone_pet(self.sprites))
-        self.bandeja.definir_pet_atual(pet_id)
-        self._atualizar_menu_brincar()
-        self.settings.setValue("pet_atual", pet_id)
         self._apresentar_agora()
+        self.janela.mostrar_reacao(f"{self.definicao.voz}!", 1200)
+        self.pai._ao_pet_mudar(self)
 
     def mover_para_monitor(self, chave: str) -> None:
         """Leva o pet para a tela escolhida no menu e lembra a escolha."""
@@ -338,9 +313,9 @@ class Aplicacao(QObject):
             return
 
         self._cancelar_arrasto_se_ativo()
+        self.pai.cancelar_convivio_de(self)
         self._encerrar_brincadeira()
         self._encerrar_carinho(reagir=False)
-        self.settings.setValue("monitor", monitor.nome)
 
         if monitor.handle != self.vigia.estado.monitor.handle:
             mudanca = self.vigia.seguir_monitor(monitor.handle)
@@ -356,62 +331,7 @@ class Aplicacao(QObject):
         if self._visivel_usuario and not self._em_tela_cheia:
             self.janela.exibir()
         self.janela.mostrar_reacao(f"{self.definicao.voz}!", 1200)
-
-    def pausar(self, pausado: bool) -> None:
-        """Pausa ou retoma o loop principal do pet."""
-        novo = bool(pausado)
-        if novo == self._pausado:
-            return
-        self._pausado = novo
-        if novo:
-            self._cancelar_arrasto_se_ativo()
-        self.bandeja.definir_pausado(novo)
-        self._atualizar_execucao_loop()
-
-    def definir_velocidade(self, fator: float) -> None:
-        """Ajusta o multiplicador de velocidade da caminhada/corrida."""
-        valor = max(0.25, min(float(fator), 4.0))
-        self._fator_velocidade = valor
-        self.bandeja.definir_velocidade(valor)
-        self.settings.setValue("velocidade", valor)
-
-    def alternar_visibilidade(self) -> None:
-        """Mostra ou oculta a janela do pet a pedido do usuário."""
-        self._visivel_usuario = not self._visivel_usuario
-        if self._visivel_usuario:
-            if not self._em_tela_cheia:
-                self._apresentar_agora()
-                self.janela.exibir()
-        else:
-            self._cancelar_arrasto_se_ativo()
-            self.janela.ocultar()
-        self.bandeja.definir_visivel(self._visivel_usuario)
-        self._atualizar_execucao_loop()
-
-    def definir_atravessavel(self, atravessavel: bool) -> None:
-        """Alterna o modo atravessável (ignorar cliques) da janela."""
-        novo = bool(atravessavel)
-        self._atravessavel = novo
-        if novo:
-            self._cancelar_arrasto_se_ativo()
-        self.janela.definir_atravessavel(novo)
-        self.bandeja.definir_atravessavel(novo)
-        self.settings.setValue("atravessavel", novo)
-
-    def definir_depuracao_visivel(self, visivel: bool) -> None:
-        """Mostra ou oculta a camada de depuração (exclusivo do modo dev)."""
-        if not self._dev_mode:
-            return
-        novo = bool(visivel)
-        self._depuracao_visivel = novo
-        self.janela.definir_depuracao_visivel(novo)
-        self.bandeja.definir_depuracao_visivel(novo)
-        if novo:
-            self._sincronizar_depuracao()
-
-    def alternar_depuracao(self) -> None:
-        """Alterna a visibilidade da camada de depuração no modo dev."""
-        self.definir_depuracao_visivel(not self._depuracao_visivel)
+        self.pai._ao_pet_mudar(self)
 
     def reiniciar_posicao(self) -> None:
         """Reposiciona o pet no centro do chão atual em estado parado (uso em dev)."""
@@ -435,34 +355,30 @@ class Aplicacao(QObject):
             self.janela.exibir()
         logger.info("posição do pet reiniciada para %s", self.movimento.posicao)
 
-    def limpar_recursos(self) -> None:
-        """Para timers e oculta janela/bandeja sem chamar app.quit()."""
-        if self._encerrando:
-            return
-        self._encerrando = True
-        self._timer_loop.stop()
-        self._timer_ambiente.stop()
-        self._encerrar_brincadeira()
-        if self._janela_brinquedo is not None:
-            self._janela_brinquedo.close()
-        if self._janela_mao is not None:
-            self._janela_mao.close()
-        self.janela.ocultar()
-        self.janela.close()
-        self.bandeja.ocultar()
+    def mostrar(self) -> None:
+        self._apresentar_agora()
+        self.janela.exibir()
 
-    def encerrar(self) -> None:
-        """Encerra a aplicação de forma limpa."""
-        self.limpar_recursos()
-        self.app.quit()
+    def ocultar(self) -> None:
+        self._cancelar_arrasto_se_ativo()
+        self.janela.ocultar()
+
+    def limpar_recursos(self) -> None:
+        """Encerra a brincadeira e fecha as janelas deste pet."""
+        self._cancelar_arrasto_se_ativo()
+        self._encerrar_brincadeira()
+        for janela in (self._janela_brinquedo, self._janela_mao, self.janela):
+            if janela is not None:
+                janela.hide()
+                janela.close()
+                janela.deleteLater()  # libera a memória (pets podem ser adicionados e removidos)
+        self._janela_brinquedo = None
+        self._janela_mao = None
 
     # -- Loop principal e checagem de ambiente -------------------------------
 
-    def _tick(self) -> None:
-        agora = time.perf_counter()
-        dt = min(agora - self._ultimo_tick, _DT_MAXIMO)
-        self._ultimo_tick = agora
-
+    def tick(self, dt: float) -> None:
+        """Avança um quadro deste pet (chamado pelo loop da Aplicacao)."""
         if self._arrastando:
             self.sprites.tocar(self._animacao_atual(), self.comportamento.direcao)
             self.sprites.atualizar(dt)
@@ -471,6 +387,12 @@ class Aplicacao(QObject):
 
         if self._brincadeira is not None:
             self._tick_brincadeira(dt)
+            return
+
+        if self._convivio is not None:
+            ordem, self._ordem_convivio = self._ordem_convivio, None
+            if ordem is not None:
+                self._aplicar_ordem(ordem, dt)
             return
 
         self._atualizar_carinho(dt)
@@ -495,30 +417,13 @@ class Aplicacao(QObject):
         self.sprites.atualizar(dt_anim)
         self._apresentar_agora()
 
-    def _checar_ambiente(self) -> None:
-        em_tela_cheia = tela_cheia_ativa()
-        if em_tela_cheia != self._em_tela_cheia:
-            self._em_tela_cheia = em_tela_cheia
-            if em_tela_cheia:
-                self._cancelar_arrasto_se_ativo()
-                self.janela.ocultar()
-            elif self._visivel_usuario:
-                self._apresentar_agora()
-                self.janela.exibir()
-            self._atualizar_execucao_loop()
-
-        if self._em_tela_cheia:
-            return
-
+    def checar_ambiente(self, reafirmar_topo: bool) -> None:
+        """Acompanha mudanças do chão/monitor (chamado a cada segundo pela Aplicacao)."""
         mudanca = self.vigia.reconsultar(forcar=True)
         if mudanca is not None:
             self._aplicar_mudanca_ambiente(mudanca)
-
-        agora = time.perf_counter()
-        if agora >= self._proximo_topo:
-            self._proximo_topo = agora + _INTERVALO_REAFIRMAR_TOPO_S
-            if self._visivel_usuario:
-                self.janela.manter_no_topo()
+        if reafirmar_topo:
+            self.janela.manter_no_topo()
 
     # -- Interações do mouse -------------------------------------------------
 
@@ -565,6 +470,7 @@ class Aplicacao(QObject):
     def _ao_iniciar_arrasto(self, x: int, y: int) -> None:
         if not self._pode_interagir():
             return
+        self.pai.cancelar_convivio_de(self)
         self._encerrar_brincadeira()
         self._encerrar_carinho(reagir=False)
         self._arrastando = True
@@ -599,7 +505,7 @@ class Aplicacao(QObject):
     def _ao_abrir_menu_contexto(self, x: int, y: int) -> None:
         # Lembra onde foi o clique: é dali que a pessoa "joga" o brinquedo.
         self._pos_menu_pet = (int(x), int(y), time.perf_counter())
-        self.bandeja.abrir_menu_em(x, y)
+        self.pai.abrir_menu_do_pet(self, x, y)
 
     def _ao_mudar_escala_janela(self, _escala: float) -> None:
         mudanca = self.vigia.reconsultar(forcar=True)
@@ -649,7 +555,7 @@ class Aplicacao(QObject):
                 self.sprites.altura,
                 self.sprites.margem_pe,
             )
-            self.bandeja.atualizar_escala(escala)
+            self.pai._ao_mudar_escala(self, escala)
 
         if mudanca.chao_mudou or mudanca.monitor_mudou or mudanca.escala_mudou:
             _definir_chao(self.movimento, mudanca.atual, cair=not self._arrastando)
@@ -697,9 +603,8 @@ class Aplicacao(QObject):
             opcoes.append((self._chave_monitor(monitor), rotulo, eh_atual))
         return opcoes
 
-    def _restaurar_monitor_salvo(self) -> None:
-        """Na abertura, volta para a tela escolhida da última vez (se ainda existir)."""
-        nome = str(self.settings.value("monitor", "") or "")
+    def _restaurar_monitor(self, nome: str) -> None:
+        """Na abertura, volta para a tela salva deste pet (se ainda existir)."""
         if not nome:
             return
         monitor = self._achar_monitor(nome)
@@ -719,6 +624,7 @@ class Aplicacao(QObject):
             mudanca = self.vigia.seguir_monitor(monitor_alvo.handle)
             if mudanca is not None:
                 self._aplicar_mudanca_ambiente(mudanca)
+            self.pai._ao_pet_mudar(self)
 
     def _cancelar_arrasto_se_ativo(self) -> None:
         if not self._arrastando:
@@ -733,7 +639,7 @@ class Aplicacao(QObject):
         return self._visivel_usuario and not self._pausado and not self._em_tela_cheia
 
     def _animacao_atual(self) -> str:
-        if self._brincadeira is not None and self._anim_brincadeira:
+        if (self._brincadeira is not None or self._convivio is not None) and self._anim_brincadeira:
             return self._anim_brincadeira
         if (
             self._carinho_ativo
@@ -843,6 +749,7 @@ class Aplicacao(QObject):
             return
         if not getattr(self.movimento, "no_chao", True) or self.movimento.y_chao is None:
             return
+        self.pai.cancelar_convivio_de(self)
         self._encerrar_brincadeira()
         self._encerrar_carinho(reagir=False)
 
@@ -872,7 +779,7 @@ class Aplicacao(QObject):
             self._janela_brinquedo = JanelaBrinquedo()
         if self._brincadeira.com_mouse:
             self._preparar_mao()
-        self.bandeja.definir_brincando(True)
+        self.pai._sincronizar_menu(self)
 
     def _preparar_mao(self) -> None:
         """Cria a "mão" que pega o clique e avisa (uma vez) como se joga."""
@@ -881,9 +788,9 @@ class Aplicacao(QObject):
             self._janela_mao.apertou.connect(self._ao_apertar_mao)
             self._janela_mao.soltou.connect(self._ao_soltar_mao)
             self._janela_mao.cancelou.connect(self.parar_brincadeira)
-        if not self._ler_bool_salvo("dica_jogar_vista", False):
+        if not self.pai._ler_bool_salvo("dica_jogar_vista", False) and self.pai.bandeja is not None:
             self.settings.setValue("dica_jogar_vista", True)
-            self.bandeja.notificar(
+            self.pai.bandeja.notificar(
                 "Jogar com o mouse",
                 "Segure o botão esquerdo, arraste e solte para jogar. "
                 "Um clique só deixa cair. Botão direito para a brincadeira.",
@@ -902,11 +809,6 @@ class Aplicacao(QObject):
         if self._brincadeira is not None:
             self._encerrar_brincadeira(natural=True)
 
-    def _atualizar_menu_brincar(self) -> None:
-        itens = [(tipo.value, rotulo) for tipo, rotulo in brincadeiras_da_especie(self.definicao.especie)]
-        self.bandeja.definir_brincadeiras(itens)
-        self.bandeja.definir_brincando(self._brincadeira is not None)
-
     def _escolher_animacao(self, preferidas: tuple[str, ...]) -> tuple[str, float]:
         """Primeira animação que o pet tem. Correr com o sprite de andar acelera os passos."""
         disponiveis = self.definicao.animacoes
@@ -923,7 +825,21 @@ class Aplicacao(QObject):
         no_chao = bool(getattr(self.movimento, "no_chao", True))
         pet = EstadoPet(self.movimento.x + self.sprites.largura / 2.0, no_chao)
         ordem = brincadeira.atualizar(dt, pet, (cursor.x(), cursor.y()))
+        self._aplicar_ordem(ordem, dt)
+        if self._janela_brinquedo is not None:
+            self._janela_brinquedo.mostrar(brincadeira.brinquedo if brincadeira.tem_brinquedo else None)
+        if self._janela_mao is not None:
+            if brincadeira.na_mao:
+                self._janela_mao.acompanhar(cursor.x(), cursor.y())
+            elif not self._janela_mao.apertado:
+                self._janela_mao.esconder()
 
+        if ordem.terminou:
+            self._encerrar_brincadeira(natural=True)
+
+    def _aplicar_ordem(self, ordem: Ordem, dt: float) -> None:
+        """Executa uma ordem de brincadeira ou de convívio: anda, pula, vira e fala."""
+        no_chao = bool(getattr(self.movimento, "no_chao", True))
         if ordem.pular is not None and no_chao:
             self.movimento.pular(*ordem.pular)
         self.movimento.atualizar(dt, ordem.vx if no_chao else 0.0)
@@ -940,16 +856,6 @@ class Aplicacao(QObject):
         self.sprites.tocar(self._anim_brincadeira, direcao)
         self.sprites.atualizar(dt * self._mult_anim_brincadeira)
         self._apresentar_agora()
-        if self._janela_brinquedo is not None:
-            self._janela_brinquedo.mostrar(brincadeira.brinquedo if brincadeira.tem_brinquedo else None)
-        if self._janela_mao is not None:
-            if brincadeira.na_mao:
-                self._janela_mao.acompanhar(cursor.x(), cursor.y())
-            elif not self._janela_mao.apertado:
-                self._janela_mao.esconder()
-
-        if ordem.terminou:
-            self._encerrar_brincadeira(natural=True)
 
     def _encerrar_brincadeira(self, *, natural: bool = False) -> None:
         brincadeira = self._brincadeira
@@ -963,7 +869,7 @@ class Aplicacao(QObject):
             self._janela_brinquedo.esconder()
         if self._janela_mao is not None:
             self._janela_mao.esconder()
-        self.bandeja.definir_brincando(False)
+        self.pai._sincronizar_menu(self)
         if not getattr(self.movimento, "no_chao", True):
             self.comportamento.cair()  # termina o pulo e pousa pela física normal
         elif natural:
@@ -999,16 +905,562 @@ class Aplicacao(QObject):
         if self._dev_mode:
             self._sincronizar_depuracao()
 
+    # -- Convívio com outros pets --------------------------------------------
+
+    @property
+    def dormindo(self) -> bool:
+        return self.comportamento.estado is Estado.DORMINDO
+
+    @property
+    def em_convivio(self) -> bool:
+        return self._convivio is not None
+
+    def livre_para_conviver(self) -> bool:
+        """Pode ser chamado para brincar com outro pet agora?"""
+        if self._arrastando or self._brincadeira is not None or self._carinho_ativo or self._convivio:
+            return False
+        if self.comportamento.estado in (Estado.ARRASTADO, Estado.CAINDO):
+            return False
+        return bool(getattr(self.movimento, "no_chao", True))
+
+    def participante(self) -> Participante:
+        return Participante(
+            x_centro=self.movimento.x + self.sprites.largura / 2.0,
+            largura=float(self.sprites.largura),
+            altura=float(self.sprites.altura),
+            velocidade=self.sprites.velocidade_fisica * self._fator_velocidade,
+            especie=self.definicao.especie,
+            voz=self.definicao.voz,
+            no_chao=bool(getattr(self.movimento, "no_chao", True)),
+            dormindo=self.dormindo,
+            monitor=self.monitor_chave,
+        )
+
+    def preparar_para_conviver(self) -> bool:
+        """Larga o que estiver fazendo (e acorda) para brincar. False se não der agora."""
+        if self._arrastando:
+            return False
+        self._encerrar_brincadeira()
+        self._encerrar_carinho(reagir=False)
+        if self.dormindo:
+            self._forcar_estado_seguro(Estado.PARADO)
+            self.janela.mostrar_reacao("!", 900)
+        return bool(getattr(self.movimento, "no_chao", True))
+
+    def entrar_no_convivio(self, convivio: Convivio) -> None:
+        self._encerrar_carinho(reagir=False)
+        self._convivio = convivio
+        self._ordem_convivio = None
+
+    def receber_ordem(self, ordem: Ordem) -> None:
+        self._ordem_convivio = ordem
+
+    def sair_do_convivio(self, *, natural: bool, deitar: bool = False) -> None:
+        if self._convivio is None:
+            return
+        self._convivio = None
+        self._ordem_convivio = None
+        self._anim_brincadeira = None
+        self._mult_anim_brincadeira = 1.0
+        if not getattr(self.movimento, "no_chao", True):
+            self.comportamento.cair()
+        elif deitar:
+            if not self._forcar_estado_seguro(Estado.DORMINDO):
+                self._forcar_estado_seguro(Estado.SENTADO)
+        elif natural:
+            try:
+                self.comportamento.forcar(Estado.SENTADO, duracao=3.0)
+            except (ValueError, KeyError):
+                self._forcar_estado_seguro(Estado.PARADO)
+        else:
+            self._forcar_estado_seguro(Estado.PARADO)
+        self.sprites.tocar(self._animacao_atual(), self.comportamento.direcao)
+        self._apresentar_agora()
+
+
+# ---------------------------------------------------------------------------
+# Aplicação: bandeja, timers e os pets na tela (um ou vários)
+# ---------------------------------------------------------------------------
+
+
+class Aplicacao(QObject):
+    """Liga a bandeja, os timers e os pets. O menu age sobre o pet ``selecionado``:
+    o último em que se clicou com o botão direito (ou o primeiro, pela bandeja)."""
+
+    def __init__(
+        self,
+        app: QApplication,
+        pasta: Path | None = None,
+        *,
+        fps: int = _FPS_PADRAO,
+        dev_mode: bool | None = None,
+    ) -> None:
+        super().__init__()
+        self.app = app
+        self.settings = QSettings("PetDesktop", "pet-desktop")
+        self.pasta_assets = pasta if pasta is not None else pasta_assets()
+        self._dev_mode = _em_modo_dev() if dev_mode is None else bool(dev_mode)
+        self._depuracao_visivel = self._dev_mode
+
+        definicoes = listar_pets(self.pasta_assets)
+        if not definicoes:
+            raise RuntimeError(f"Nenhum pet válido encontrado em {self.pasta_assets}")
+        self.pets: dict[str, DefinicaoPet] = {d.id: d for d in definicoes}
+
+        self._fator_velocidade = self._ler_velocidade_salva()
+        self._atravessavel = self._ler_bool_salvo("atravessavel", False)
+        self._pausado = False
+        self._visivel_usuario = True
+        self._em_tela_cheia = False
+        self._encerrando = False
+
+        self.bandeja: Bandeja | None = None
+        self.vivos: list[PetVivo] = []
+        self._convivios: list[tuple[Convivio, PetVivo, PetVivo]] = []
+        self._rng = random.Random()
+        self._agenda = Agenda(self._rng)
+
+        salvos = self._ler_pets_salvos()
+        for indice, (pet_id, monitor) in enumerate(salvos):
+            fracao = None if len(salvos) == 1 else (indice + 1) / (len(salvos) + 1)
+            self.vivos.append(PetVivo(self, self.pets[pet_id], monitor=monitor, fracao=fracao))
+        self.selecionado: PetVivo = self.vivos[0]
+
+        # Bandeja
+        ordem_especies = {"Gato": 0, "Cachorro": 1}
+        definicoes_menu = sorted(
+            definicoes,
+            key=lambda d: (
+                ordem_especies.get(d.especie, 9),
+                d.especie,
+                d.id not in ("gato", "capitu"),  # pets "da casa" primeiro
+                d.ordem,  # ordem do gerador: raças agrupadas, cores na sequência
+                d.id,
+            ),
+        )
+        lista_pets = [(d.id, d.nome, d.especie, d.raca, d.cor) for d in definicoes_menu]
+        self.bandeja = Bandeja(
+            _criar_icone_pet(self.selecionado.sprites),
+            lista_pets,
+            self.selecionado.id,
+            velocidade_inicial=self._fator_velocidade,
+            atravessavel_inicial=self._atravessavel,
+            escala_dpi=self.selecionado.vigia.estado.monitor.escala,
+            dev_mode=self._dev_mode,
+            depuracao_inicial=self._depuracao_visivel,
+            parent=self,
+        )
+        self.bandeja.alternar_visibilidade.connect(self.alternar_visibilidade)
+        self.bandeja.pausar_alternado.connect(self.pausar)
+        self.bandeja.velocidade_alterada.connect(self.definir_velocidade)
+        self.bandeja.atravessavel_alternado.connect(self.definir_atravessavel)
+        self.bandeja.pet_escolhido.connect(self.trocar_pet)
+        self.bandeja.pet_adicionado.connect(self.adicionar_pet)
+        self.bandeja.remover_pet.connect(self.remover_pet_selecionado)
+        self.bandeja.brincar_juntos.connect(self.brincar_juntos)
+        self.bandeja.brincadeira_escolhida.connect(self.iniciar_brincadeira)
+        self.bandeja.parar_brincadeira.connect(self.parar_brincadeira)
+        self.bandeja.definir_fonte_monitores(lambda: self.selecionado._opcoes_monitores())
+        self.bandeja.monitor_escolhido.connect(self.mover_para_monitor)
+        if self._dev_mode:
+            self.bandeja.depuracao_alternada.connect(self.definir_depuracao_visivel)
+            self.bandeja.reiniciar_posicao.connect(self.reiniciar_posicao)
+        self._verificador = VerificadorAtualizacao(self)
+        self._verificador.terminou.connect(self._ao_verificar_atualizacao)
+        self.bandeja.verificar_atualizacao.connect(self.verificar_atualizacao)
+        self.bandeja.sair.connect(self.encerrar)
+        self._sincronizar_menu(completo=True)
+        self.bandeja.mostrar()
+
+        # Timers
+        agora = time.perf_counter()
+        self._ultimo_tick = agora
+        self._proximo_topo = agora + _INTERVALO_REAFIRMAR_TOPO_S
+
+        intervalo_ms = max(16, round(1000 / max(1, min(int(fps), 60))))
+        self._timer_loop = QTimer(self)
+        self._timer_loop.setTimerType(Qt.TimerType.PreciseTimer)
+        self._timer_loop.setInterval(intervalo_ms)
+        self._timer_loop.timeout.connect(self._tick)
+
+        self._timer_ambiente = QTimer(self)
+        self._timer_ambiente.setTimerType(Qt.TimerType.CoarseTimer)
+        self._timer_ambiente.setInterval(_INTERVALO_AMBIENTE_MS)
+        self._timer_ambiente.timeout.connect(self._checar_ambiente)
+        self._timer_ambiente.start()
+
+        self._checar_ambiente()
+        self._atualizar_execucao_loop()
+
+    @property
+    def dev_mode(self) -> bool:
+        """Indica se a aplicação está rodando com os recursos de desenvolvimento."""
+        return self._dev_mode
+
+    # -- Ações do menu sobre o pet selecionado --------------------------------
+
+    def trocar_pet(self, pet_id: str) -> None:
+        self.selecionado.trocar_pet(pet_id)
+
+    def iniciar_brincadeira(self, brincadeira_id: str) -> None:
+        self.selecionado.iniciar_brincadeira(brincadeira_id)
+
+    def parar_brincadeira(self) -> None:
+        self.selecionado.parar_brincadeira()
+
+    def mover_para_monitor(self, chave: str) -> None:
+        self.selecionado.mover_para_monitor(chave)
+
+    def reiniciar_posicao(self) -> None:
+        self.selecionado.reiniciar_posicao()
+
+    # -- Atualização ------------------------------------------------------------
+
+    def verificar_atualizacao(self) -> None:
+        """Consulta o último release no GitHub (sem travar o pet)."""
+        if self._verificador.verificar() and self.bandeja is not None:
+            self.bandeja.definir_verificando(True)
+
+    def _ao_verificar_atualizacao(self, resultado: Resultado) -> None:
+        if self.bandeja is not None:
+            self.bandeja.definir_verificando(False)
+        if self._encerrando:
+            return
+        caixa = QMessageBox()
+        caixa.setWindowTitle("pet-desktop")
+        caixa.setWindowIcon(_criar_icone_pet(self.selecionado.sprites))
+        fonte = QFont("Segoe UI")
+        fonte.setPixelSize(round(13 * max(1.0, self.selecionado.vigia.estado.monitor.escala)))
+        caixa.setFont(fonte)
+        caixa.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        if resultado.status == "nova":
+            caixa.setIcon(QMessageBox.Icon.Information)
+            caixa.setText(f"Tem versão nova: v{resultado.versao_remota} 🎉")
+            caixa.setInformativeText(
+                f"Você está na v{resultado.versao_atual}.\nQuer abrir a página de download?"
+            )
+            caixa.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+            caixa.button(QMessageBox.StandardButton.Yes).setText("Baixar")
+            caixa.button(QMessageBox.StandardButton.No).setText("Agora não")
+            if caixa.exec() == QMessageBox.StandardButton.Yes:
+                QDesktopServices.openUrl(QUrl(resultado.url))
+        elif resultado.status == "atual":
+            caixa.setIcon(QMessageBox.Icon.Information)
+            caixa.setText(f"Você já está na versão mais recente (v{resultado.versao_atual}). ♥")
+            caixa.exec()
+        else:
+            caixa.setIcon(QMessageBox.Icon.Warning)
+            caixa.setText("Não foi possível verificar atualizações agora.")
+            caixa.setInformativeText(f"Confira sua internet e tente de novo.\n({resultado.mensagem})")
+            caixa.exec()
+
+    # -- Vários pets ------------------------------------------------------------
+
+    def adicionar_pet(self, pet_id: str) -> PetVivo | None:
+        """Põe mais um pet na tela, ao lado do selecionado."""
+        definicao = self.pets.get(pet_id)
+        if definicao is None or len(self.vivos) >= MAXIMO_PETS:
+            return None
+        ref = self.selecionado
+        chao = ref.vigia.estado.chao
+        x = ref.movimento.x + ref.sprites.largura * 1.3
+        if x + ref.sprites.largura * 2 > chao.direita:  # sem espaço à direita: vai para a esquerda
+            x = ref.movimento.x - ref.sprites.largura * 1.6
+        novo = PetVivo(self, definicao, monitor=ref.monitor_nome, x=x)
+        self.vivos.append(novo)
+        novo.janela.mostrar_reacao(f"{definicao.voz}! ♥", 1500)
+        self._agenda.adiar(self._rng.uniform(4.0, 8.0))  # logo vão se conhecer
+        self._salvar_pets()
+        self._sincronizar_menu()
+        return novo
+
+    def remover_pet_selecionado(self) -> None:
+        self.remover_pet(self.selecionado)
+
+    def remover_pet(self, pet: PetVivo) -> None:
+        """Tira um pet da tela (sempre fica pelo menos um)."""
+        if pet not in self.vivos or len(self.vivos) <= 1:
+            return
+        self.cancelar_convivio_de(pet, incluindo_soneca=True)
+        pet.limpar_recursos()
+        self.vivos.remove(pet)
+        pet.deleteLater()
+        if self.selecionado is pet:
+            self.selecionado = self.vivos[0]
+        self._salvar_pets()
+        self._sincronizar_menu(completo=True)
+
+    def brincar_juntos(self) -> None:
+        """Pelo menu: o pet selecionado chama o pet mais perto (na mesma tela) para brincar."""
+        pet = self.selecionado
+        if self._pausado or not self._visivel_usuario or self._em_tela_cheia:
+            return
+        outros = [p for p in self.vivos if p is not pet and p.monitor_chave == pet.monitor_chave]
+        if not outros:
+            pet.janela.mostrar_reacao(f"{pet.definicao.voz}?", 1400)
+            if self.bandeja is not None and len(self.vivos) == 1:
+                self.bandeja.notificar("Brincar juntos", "Adicione outro pet pelo menu \"Adicionar pet\".")
+            return
+        meu_x = pet.participante().x_centro
+        outro = min(outros, key=lambda p: abs(p.participante().x_centro - meu_x))
+        for p in (pet, outro):
+            self.cancelar_convivio_de(p)
+        if not (pet.preparar_para_conviver() and outro.preparar_para_conviver()):
+            return
+        tipo = escolher_tipo(pet.participante(), outro.participante(), self._rng)
+        self._iniciar_convivio(tipo, pet, outro)
+
+    def abrir_menu_do_pet(self, pet: PetVivo, x: int, y: int) -> None:
+        """Clique direito num pet: o menu passa a valer para ele."""
+        if pet is not self.selecionado:
+            self.selecionado = pet
+            self._sincronizar_menu(completo=True)
+        if self.bandeja is not None:
+            self.bandeja.abrir_menu_em(x, y)
+
+    def cancelar_convivio_de(self, pet: PetVivo, *, incluindo_soneca: bool = False) -> None:
+        for conv, a, b in list(self._convivios):
+            if pet is a or (pet is b and (not conv.soneca or incluindo_soneca)):
+                conv.cancelar()
+                self._finalizar_convivio(conv, a, b, natural=False)
+
+    # -- Convívio automático ---------------------------------------------------
+
+    def _iniciar_convivio(self, tipo, a: PetVivo, b: PetVivo) -> None:
+        chao = a.vigia.estado.chao
+        conv = Convivio(
+            tipo,
+            a.participante(),
+            b.participante(),
+            chao_esquerda=chao.esquerda,
+            chao_direita=chao.direita,
+            rng=self._rng,
+        )
+        a.entrar_no_convivio(conv)
+        if not conv.soneca:
+            b.entrar_no_convivio(conv)
+        self._convivios.append((conv, a, b))
+        logger.info("convívio %s: %s e %s", tipo.value, a.id, b.id)
+
+    def _finalizar_convivio(self, conv: Convivio, a: PetVivo, b: PetVivo, *, natural: bool) -> None:
+        if (conv, a, b) in self._convivios:
+            self._convivios.remove((conv, a, b))
+        a.sair_do_convivio(natural=natural, deitar=conv.deitar_a)
+        if not conv.soneca:
+            b.sair_do_convivio(natural=natural)
+
+    def _ocupado_em_convivio(self, pet: PetVivo) -> bool:
+        return any(pet is a or (pet is b and not c.soneca) for c, a, b in self._convivios)
+
+    def _tick_convivios(self, dt: float) -> None:
+        for conv, a, b in list(self._convivios):
+            if not conv.terminou:
+                oa, ob = conv.atualizar(dt, a.participante(), b.participante())
+                a.receber_ordem(oa)
+                if ob is not None:
+                    b.receber_ordem(ob)
+            if conv.terminou:
+                self._finalizar_convivio(conv, a, b, natural=True)
+
+        if len(self.vivos) < 2:
+            return
+        livres = [
+            (i, p.participante())
+            for i, p in enumerate(self.vivos)
+            if p.livre_para_conviver() and not self._ocupado_em_convivio(p)
+        ]
+        escolha = self._agenda.atualizar(dt, livres)
+        if escolha is not None:
+            tipo, ia, ib = escolha
+            self._iniciar_convivio(tipo, self.vivos[ia], self.vivos[ib])
+
+    # -- Controles globais (todos os pets) -------------------------------------
+
+    def pausar(self, pausado: bool) -> None:
+        """Pausa ou retoma todos os pets."""
+        novo = bool(pausado)
+        if novo == self._pausado:
+            return
+        self._pausado = novo
+        if novo:
+            for pet in self.vivos:
+                pet._cancelar_arrasto_se_ativo()
+        if self.bandeja is not None:
+            self.bandeja.definir_pausado(novo)
+        self._atualizar_execucao_loop()
+
+    def definir_velocidade(self, fator: float) -> None:
+        """Ajusta o multiplicador de velocidade da caminhada/corrida."""
+        valor = max(0.25, min(float(fator), 4.0))
+        self._fator_velocidade = valor
+        if self.bandeja is not None:
+            self.bandeja.definir_velocidade(valor)
+        self.settings.setValue("velocidade", valor)
+
+    def alternar_visibilidade(self) -> None:
+        """Mostra ou oculta os pets a pedido do usuário."""
+        self._visivel_usuario = not self._visivel_usuario
+        for pet in self.vivos:
+            if self._visivel_usuario:
+                if not self._em_tela_cheia:
+                    pet.mostrar()
+            else:
+                pet.ocultar()
+        if self.bandeja is not None:
+            self.bandeja.definir_visivel(self._visivel_usuario)
+        self._atualizar_execucao_loop()
+
+    def definir_atravessavel(self, atravessavel: bool) -> None:
+        """Alterna o modo atravessável (ignorar cliques) de todos os pets."""
+        novo = bool(atravessavel)
+        self._atravessavel = novo
+        for pet in self.vivos:
+            if novo:
+                pet._cancelar_arrasto_se_ativo()
+            pet.janela.definir_atravessavel(novo)
+        if self.bandeja is not None:
+            self.bandeja.definir_atravessavel(novo)
+        self.settings.setValue("atravessavel", novo)
+
+    def definir_depuracao_visivel(self, visivel: bool) -> None:
+        """Mostra ou oculta a camada de depuração (exclusivo do modo dev)."""
+        if not self._dev_mode:
+            return
+        novo = bool(visivel)
+        self._depuracao_visivel = novo
+        for pet in self.vivos:
+            pet.janela.definir_depuracao_visivel(novo)
+            if novo:
+                pet._sincronizar_depuracao()
+        if self.bandeja is not None:
+            self.bandeja.definir_depuracao_visivel(novo)
+
+    def alternar_depuracao(self) -> None:
+        """Alterna a visibilidade da camada de depuração no modo dev."""
+        self.definir_depuracao_visivel(not self._depuracao_visivel)
+
+    def limpar_recursos(self) -> None:
+        """Para timers e oculta janelas/bandeja sem chamar app.quit()."""
+        if self._encerrando:
+            return
+        self._encerrando = True
+        self._timer_loop.stop()
+        self._timer_ambiente.stop()
+        for conv, a, b in list(self._convivios):
+            conv.cancelar()
+            self._finalizar_convivio(conv, a, b, natural=False)
+        for pet in self.vivos:
+            pet.limpar_recursos()
+        if self.bandeja is not None:
+            self.bandeja.ocultar()
+
+    def encerrar(self) -> None:
+        """Encerra a aplicação de forma limpa."""
+        self.limpar_recursos()
+        self.app.quit()
+
+    # -- Loop principal e ambiente -----------------------------------------------
+
+    def _tick(self) -> None:
+        agora = time.perf_counter()
+        dt = min(agora - self._ultimo_tick, _DT_MAXIMO)
+        self._ultimo_tick = agora
+        self._tick_convivios(dt)
+        for pet in list(self.vivos):
+            pet.tick(dt)
+
+    def _checar_ambiente(self) -> None:
+        em_tela_cheia = tela_cheia_ativa()
+        if em_tela_cheia != self._em_tela_cheia:
+            self._em_tela_cheia = em_tela_cheia
+            for pet in self.vivos:
+                if em_tela_cheia:
+                    pet.ocultar()
+                elif self._visivel_usuario:
+                    pet.mostrar()
+            self._atualizar_execucao_loop()
+
+        if self._em_tela_cheia:
+            return
+
+        agora = time.perf_counter()
+        reafirmar = agora >= self._proximo_topo
+        if reafirmar:
+            self._proximo_topo = agora + _INTERVALO_REAFIRMAR_TOPO_S
+        for pet in list(self.vivos):
+            pet.checar_ambiente(reafirmar and self._visivel_usuario)
+
     def _atualizar_execucao_loop(self) -> None:
         deve_rodar = self._visivel_usuario and not self._pausado and not self._em_tela_cheia
         if not deve_rodar:
-            self._encerrar_brincadeira()
+            for conv, a, b in list(self._convivios):
+                conv.cancelar()
+                self._finalizar_convivio(conv, a, b, natural=False)
+            for pet in self.vivos:
+                pet._encerrar_brincadeira()
         if deve_rodar:
             if not self._timer_loop.isActive():
                 self._ultimo_tick = time.perf_counter()
                 self._timer_loop.start()
         elif self._timer_loop.isActive():
             self._timer_loop.stop()
+
+    # -- Menu e configurações --------------------------------------------------
+
+    def _ao_pet_mudar(self, pet: PetVivo) -> None:
+        """Um pet trocou de raça/cor ou de tela: grava e atualiza o menu."""
+        self._salvar_pets()
+        self._sincronizar_menu(pet, completo=True)
+
+    def _ao_mudar_escala(self, pet: PetVivo, escala: float) -> None:
+        if self.bandeja is not None and pet is self.selecionado:
+            self.bandeja.atualizar_escala(escala)
+
+    def _sincronizar_menu(self, pet: PetVivo | None = None, *, completo: bool = False) -> None:
+        """Deixa o menu com a cara do pet selecionado (ícone, brincadeiras, marcação)."""
+        if self.bandeja is None or self._encerrando:
+            return
+        sel = self.selecionado
+        if pet is not None and pet is not sel:
+            return
+        if completo:
+            self.bandeja.definir_pet_atual(sel.id)
+            self.bandeja.atualizar_icone(_criar_icone_pet(sel.sprites))
+            itens = [(t.value, rotulo) for t, rotulo in brincadeiras_da_especie(sel.definicao.especie)]
+            self.bandeja.definir_brincadeiras(itens)
+            self.bandeja.atualizar_escala(sel.vigia.estado.monitor.escala)
+        self.bandeja.definir_brincando(sel._brincadeira is not None)
+        self.bandeja.definir_pets_na_tela(
+            len(self.vivos), MAXIMO_PETS, sel.definicao.nome if len(self.vivos) > 1 else None
+        )
+
+    def _salvar_pets(self) -> None:
+        if not self.vivos:
+            return
+        dados = [{"id": p.id, "monitor": p.monitor_nome} for p in self.vivos]
+        self.settings.setValue("pets", json.dumps(dados, ensure_ascii=False))
+        self.settings.setValue("pet_atual", self.vivos[0].id)  # compatível com a v1.0.0
+        self.settings.setValue("monitor", self.vivos[0].monitor_nome)
+
+    def _ler_pets_salvos(self) -> list[tuple[str, str]]:
+        """Pets da última vez: [(id, monitor)]. Sem lista salva, usa o pet único da v1.0.0."""
+        lista: list[tuple[str, str]] = []
+        bruto = self.settings.value("pets", "")
+        try:
+            for item in json.loads(str(bruto)) if bruto else []:
+                pet_id = str(item.get("id", ""))
+                if pet_id in self.pets:
+                    lista.append((pet_id, str(item.get("monitor") or "")))
+        except (ValueError, TypeError, AttributeError):
+            logger.warning("lista de pets salva inválida; usando o pet padrão")
+            lista = []
+        if lista:
+            return lista[:MAXIMO_PETS]
+
+        pet_salvo = str(self.settings.value("pet_atual", "gato"))
+        if pet_salvo not in self.pets:
+            pet_salvo = "gato" if "gato" in self.pets else next(iter(self.pets))
+        return [(pet_salvo, str(self.settings.value("monitor", "") or ""))]
 
     def _ler_velocidade_salva(self) -> float:
         try:

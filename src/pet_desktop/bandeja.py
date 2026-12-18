@@ -173,6 +173,10 @@ class Bandeja(QObject):
     atravessavel_alternado = Signal(bool)
     iniciar_com_windows_alternado = Signal(bool)
     pet_escolhido = Signal(str)
+    pet_adicionado = Signal(str)  # "Adicionar pet": mais um pet na tela
+    remover_pet = Signal()  # tira da tela o pet do menu
+    brincar_juntos = Signal()  # o pet do menu chama outro para brincar
+    verificar_atualizacao = Signal()
     brincadeira_escolhida = Signal(str)
     parar_brincadeira = Signal()
     monitor_escolhido = Signal(str)
@@ -201,6 +205,9 @@ class Bandeja(QObject):
         self._depuracao_visivel = bool(depuracao_inicial) if self._dev_mode else False
         self._acoes_velocidade: dict[float, QAction] = {}
         self._acoes_pets: dict[str, QAction] = {}
+        self._acoes_adicionar: dict[str, QAction] = {}
+        self._quantidade_pets = 1
+        self._menu_adicionar: QMenu | None = None
         self._acao_depuracao: QAction | None = None
         self._acao_reiniciar_posicao: QAction | None = None
         # Fonte das telas: devolve [(chave, rótulo, é_a_atual), ...]; consultada a cada abertura do menu.
@@ -270,8 +277,12 @@ class Bandeja(QObject):
     def definir_visivel(self, visivel: bool) -> None:
         """Sincroniza o texto de Mostrar/Ocultar sem emitir sinais."""
         self._visivel = bool(visivel)
-        self._acao_visibilidade.setText("Ocultar pet" if self._visivel else "Mostrar pet")
+        self._atualizar_texto_visibilidade()
         self._atualizar_tooltip()
+
+    def _atualizar_texto_visibilidade(self) -> None:
+        plural = "s" if self._quantidade_pets > 1 else ""
+        self._acao_visibilidade.setText(("Ocultar pet" if self._visivel else "Mostrar pet") + plural)
 
     def definir_pausado(self, pausado: bool) -> None:
         """Sincroniza o texto de Pausar/Retomar sem emitir sinais."""
@@ -348,6 +359,13 @@ class Bandeja(QObject):
         pet_atual: str,
         velocidade_inicial: float,
     ) -> None:
+        # Nome do pet a que o menu se refere (só aparece com mais de um pet na tela)
+        self._acao_titulo = self._menu.addAction("")
+        self._acao_titulo.setEnabled(False)
+        self._acao_titulo.setVisible(False)
+        self._separador_titulo = self._menu.addSeparator()
+        self._separador_titulo.setVisible(False)
+
         # Brincar (itens dependem da espécie do pet; ver definir_brincadeiras)
         self._menu_brincar = self._menu.addMenu("Brincar")
         self._acao_parar_brincadeira: QAction | None = None
@@ -385,38 +403,21 @@ class Bandeja(QObject):
             menu_pets = self._menu.addMenu("Trocar pet")
             grupo_pets = QActionGroup(self)
             grupo_pets.setExclusive(True)
-            # Cada item: (id, nome[, espécie[, raça[, cor]]]). O menu fica
-            # "Trocar pet ▸ Cachorro ▸ Salsichinha ▸ Preto e fogo". Níveis vazios são
-            # pulados, e um pet único (raça == cor, ex.: Capitu) fica direto na espécie.
-            submenus: dict[tuple[str, ...], QMenu] = {}
-
-            def _submenu(caminho: tuple[str, ...]) -> QMenu:
-                menu = submenus.get(caminho)
-                if menu is None:
-                    pai = _submenu(caminho[:-1]) if len(caminho) > 1 else menu_pets
-                    menu = pai.addMenu(caminho[-1])
-                    submenus[caminho] = menu
-                return menu
-
-            for item in pets:
-                pet_id, nome = item[0], item[1]
-                especie = item[2] if len(item) > 2 else ""
-                raca = item[3] if len(item) > 3 else ""
-                cor = item[4] if len(item) > 4 else ""
-                if len(item) == 4:  # formato antigo (id, nome, espécie, cor)
-                    raca, cor = "", item[3]
-                if raca and (not cor or cor == raca):
-                    caminho, rotulo = tuple(n for n in (especie,) if n), raca
-                else:
-                    caminho = tuple(n for n in (especie, raca) if n)
-                    rotulo = cor or nome
-                destino = _submenu(caminho) if caminho else menu_pets
-                acao = QAction(rotulo, self, checkable=True)
-                acao.triggered.connect(lambda _checked=False, pid=pet_id: self.pet_escolhido.emit(pid))
-                grupo_pets.addAction(acao)
-                destino.addAction(acao)
-                self._acoes_pets[pet_id] = acao
+            self._acoes_pets = self._montar_arvore_pets(
+                menu_pets, pets, self.pet_escolhido.emit, grupo_pets
+            )
             self.definir_pet_atual(pet_atual)
+
+            # Vários pets ao mesmo tempo
+            self._menu_adicionar = self._menu.addMenu("Adicionar pet")
+            self._acoes_adicionar = self._montar_arvore_pets(
+                self._menu_adicionar, pets, self.pet_adicionado.emit, None
+            )
+        self._acao_brincar_juntos = self._menu.addAction("Brincar juntos")
+        self._acao_brincar_juntos.triggered.connect(self.brincar_juntos.emit)
+        self._acao_remover_pet = self._menu.addAction("Remover este pet")
+        self._acao_remover_pet.triggered.connect(self.remover_pet.emit)
+        self.definir_pets_na_tela(1, 1, None)
 
         self._menu.addSeparator()
 
@@ -433,6 +434,10 @@ class Bandeja(QObject):
         self._acao_iniciar_windows.setEnabled(sys.platform == "win32")
         self._acao_iniciar_windows.triggered.connect(self._ao_alternar_inicializacao)
         self._menu.addAction(self._acao_iniciar_windows)
+
+        # Verificar atualização (último release no GitHub)
+        self._acao_atualizacao = self._menu.addAction("Verificar atualização")
+        self._acao_atualizacao.triggered.connect(self.verificar_atualizacao.emit)
 
         # Itens exclusivos do modo de desenvolvimento
         if self._dev_mode:
@@ -451,6 +456,72 @@ class Bandeja(QObject):
         # Sair
         acao_sair = self._menu.addAction("Sair")
         acao_sair.triggered.connect(self.sair.emit)
+
+    def _montar_arvore_pets(
+        self,
+        raiz: QMenu,
+        pets: Sequence[tuple[str, ...]],
+        ao_escolher: Callable[[str], object],
+        grupo: QActionGroup | None,
+    ) -> dict[str, QAction]:
+        """Monta "Cachorro ▸ Salsichinha ▸ Preto e fogo" dentro de ``raiz``.
+
+        Cada item: (id, nome[, espécie[, raça[, cor]]]). Níveis vazios são pulados, e um
+        pet único (raça == cor, ex.: Capitu) fica direto na espécie. Com ``grupo`` os
+        itens são marcáveis (só um marcado).
+        """
+        submenus: dict[tuple[str, ...], QMenu] = {}
+        acoes: dict[str, QAction] = {}
+
+        def _submenu(caminho: tuple[str, ...]) -> QMenu:
+            menu = submenus.get(caminho)
+            if menu is None:
+                pai = _submenu(caminho[:-1]) if len(caminho) > 1 else raiz
+                menu = pai.addMenu(caminho[-1])
+                submenus[caminho] = menu
+            return menu
+
+        for item in pets:
+            pet_id, nome = item[0], item[1]
+            especie = item[2] if len(item) > 2 else ""
+            raca = item[3] if len(item) > 3 else ""
+            cor = item[4] if len(item) > 4 else ""
+            if len(item) == 4:  # formato antigo (id, nome, espécie, cor)
+                raca, cor = "", item[3]
+            if raca and (not cor or cor == raca):
+                caminho, rotulo = tuple(n for n in (especie,) if n), raca
+            else:
+                caminho = tuple(n for n in (especie, raca) if n)
+                rotulo = cor or nome
+            destino = _submenu(caminho) if caminho else raiz
+            acao = QAction(rotulo, self, checkable=grupo is not None)
+            acao.triggered.connect(lambda _checked=False, pid=pet_id: ao_escolher(pid))
+            if grupo is not None:
+                grupo.addAction(acao)
+            destino.addAction(acao)
+            acoes[pet_id] = acao
+        return acoes
+
+    def definir_verificando(self, verificando: bool) -> None:
+        """Enquanto a consulta ao GitHub não volta, o item fica desabilitado."""
+        self._acao_atualizacao.setEnabled(not verificando)
+        self._acao_atualizacao.setText("Verificando…" if verificando else "Verificar atualização")
+
+    def definir_pets_na_tela(self, quantidade: int, maximo: int, titulo: str | None) -> None:
+        """Atualiza os itens de vários pets e o nome do pet no topo do menu."""
+        varios = quantidade > 1
+        self._acao_titulo.setText(f"🐾 {titulo}" if titulo else "")
+        self._acao_titulo.setVisible(bool(titulo))
+        self._separador_titulo.setVisible(bool(titulo))
+        self._acao_remover_pet.setVisible(varios)
+        self._acao_brincar_juntos.setVisible(varios)
+        if self._menu_adicionar is not None:
+            self._menu_adicionar.setEnabled(quantidade < maximo)
+            self._menu_adicionar.setTitle(
+                "Adicionar pet" if quantidade < maximo else f"Adicionar pet (máximo {maximo})"
+            )
+        self._quantidade_pets = quantidade
+        self._atualizar_texto_visibilidade()
 
     def _preencher_menu_telas(self) -> None:
         menu = self._menu_telas

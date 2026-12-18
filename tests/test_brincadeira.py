@@ -228,34 +228,35 @@ def test_aplicacao_brinca_de_verdade(qapp, monkeypatch, pet_id, brincadeiras):
 
     monkeypatch.setattr(modulo, "QSettings", _ConfigFalsa)
     app = modulo.Aplicacao(qapp, RAIZ / "assets", dev_mode=False)
+    pet = app.selecionado
     try:
         app.trocar_pet(pet_id)
-        assert app.definicao.id == pet_id
+        assert pet.definicao.id == pet_id
         rotulos = [a.text() for a in app.bandeja._menu_brincar.actions() if a.text()]
         assert "Parar de brincar" in rotulos
         for nome in brincadeiras:
             app.iniciar_brincadeira(nome)
-            assert app._brincadeira is not None, nome
+            assert pet._brincadeira is not None, nome
             assert app.bandeja._acao_parar_brincadeira.isEnabled()
             viu_brinquedo = nome == "chamar"
             for _ in range(30 * 40):
-                app._tick_brincadeira(1 / 30)
-                if app._janela_brinquedo is not None and app._janela_brinquedo.isVisible():
+                pet._tick_brincadeira(1 / 30)
+                if pet._janela_brinquedo is not None and pet._janela_brinquedo.isVisible():
                     viu_brinquedo = True
-                if app._brincadeira is None:
+                if pet._brincadeira is None:
                     break
-            assert app._brincadeira is None, f"{nome} não terminou (fase {app._brincadeira.fase})"
+            assert pet._brincadeira is None, f"{nome} não terminou (fase {pet._brincadeira.fase})"
             assert viu_brinquedo, nome
-            assert not app._janela_brinquedo.isVisible()
+            assert not pet._janela_brinquedo.isVisible()
             assert not app.bandeja._acao_parar_brincadeira.isEnabled()
             # depois de brincar o pet volta à rotina normal, no chão
             for _ in range(60):
-                app._tick()
-            assert app.movimento.no_chao
+                pet.tick(1 / 30)
+            assert pet.movimento.no_chao
         # arrastar no meio da brincadeira cancela
         app.iniciar_brincadeira(brincadeiras[0])
-        app._ao_iniciar_arrasto(int(app.movimento.x), int(app.movimento.y) - 50)
-        assert app._brincadeira is None
-        app._ao_finalizar_arrasto()
+        pet._ao_iniciar_arrasto(int(pet.movimento.x), int(pet.movimento.y) - 50)
+        assert pet._brincadeira is None
+        pet._ao_finalizar_arrasto()
     finally:
         app.limpar_recursos()

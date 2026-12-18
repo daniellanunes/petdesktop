@@ -27,6 +27,7 @@
 - 🐶🐱 **25 pets para escolher:** gatos e cachorros de várias raças e cores, cada raça com um formato próprio.
 - 🖱️ **Carinho com o mouse:** deixe o cursor parado em cima dele. Ele senta, fecha os olhos e solta coraçõezinhos. Se o carinho durar bastante, ele pega no sono.
 - 🎾 **Brincar de verdade:** o brinquedo fica na sua mão e você joga arrastando o mouse. O cachorro busca a bolinha e traz de volta.
+- 🐕‍🦺🐈 **Vários pets ao mesmo tempo (até 6):** eles brincam entre si sozinhos de vez em quando: se cumprimentam, brincam de pega-pega (o gato sempre foge do cachorro!), fazem lutinha de brincadeira, e quem está acordado deita do lado de quem está dormindo.
 - 🖥️ **Vários monitores:** escolha em qual tela o pet vai morar. Ele lembra da escolha na próxima vez.
 - ✋ **Pegar no colo:** arraste o pet com o mouse. Se soltar no alto, ele cai até a barra.
 - 💤 **Vida própria:** ele alterna sozinho entre ficar parado, andar, sentar e dormir.
@@ -57,8 +58,14 @@ Tudo fica no menu: clique com o **botão direito no pet** ou no **ícone da band
 | **Velocidade** | Lenta, normal, rápida ou turbo. |
 | **Tela** | Lista os monitores conectados; escolha onde o pet vai ficar. |
 | **Trocar pet** | **Animal ▸ Raça ▸ Cor.** A troca é na hora e o pet continua no mesmo lugar. |
+| **Adicionar pet** | Põe mais um pet na tela (até 6), também por **Animal ▸ Raça ▸ Cor**. |
+| **Brincar juntos** | O pet chama o vizinho mais perto para brincar agora. |
+| **Remover este pet** | Tira o pet da tela (sempre fica pelo menos um). |
 | **Ignorar cliques** | O mouse passa "através" do pet (bom para não atrapalhar o trabalho). |
 | **Iniciar com o Windows** | Abre o pet sozinho quando você liga o computador. |
+| **Verificar atualização** | Confere se saiu versão nova no GitHub e oferece abrir a página de download. |
+
+Com mais de um pet, o menu mostra no topo o nome do pet a que ele se refere: é o último em que você clicou com o botão direito. Velocidade, pausa, ocultar e ignorar cliques valem para todos.
 
 ### Interações com o mouse
 
@@ -164,6 +171,8 @@ src/pet_desktop/
   janela.py           janela transparente do pet
   bandeja.py          ícone da bandeja e menu
   brincadeira.py      lógica das brincadeiras
+  convivio.py         brincadeiras entre pets (pega-pega, lutinha...) e quando acontecem
+  atualizacao.py      versão do app e verificação de atualização no GitHub
   janela_brinquedo.py desenha o brinquedo
   janela_mao.py       "mão" que segura o brinquedo e pega o clique de arremesso
 ```
