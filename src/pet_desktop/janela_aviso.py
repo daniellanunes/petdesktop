@@ -69,6 +69,13 @@ class _JanelaFlutuante(QWidget):
             macos.configurar_janela(self, atravessavel=passa, sobre_tela_cheia=self.sobre_tela_cheia)
             macos.trazer_para_frente(self)
 
+    def raise_(self) -> None:
+        # No macOS, o raise_ do Qt ativa o app inteiro e tira o teclado de quem está digitando.
+        if macos.NO_MAC:
+            macos.trazer_para_frente(self)
+        else:
+            super().raise_()
+
     def _pintar_balao(self, p: QPainter, e: float) -> None:
         """Corpo arredondado com o biquinho apontando para o pet."""
         bico = round(_BICO * e)

@@ -71,6 +71,8 @@ def diagnostico(momento: str) -> None:
     if frente:
         el = a.janelas._app(frente[0])
         foco = a.janelas._ler(el, "AXFocusedWindow")[0]
+    if ativo:
+        falhar(f"{momento}: o pet tirou o teclado do programa em uso")
     print(f"  [{momento}] pet ativo={ativo} janela com teclado={dono or chave} frente={frente} AXFocusedWindow erro={foco}")
 
 
@@ -124,12 +126,12 @@ if CASO.startswith("chrome"):
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     nome_app = "Google Chrome"
 elif CASO == "firefox":
-    subprocess.run(["open", "-a", "Firefox", trabalho], check=True)
+    subprocess.Popen(["open", "-a", "Firefox", trabalho])
     nome_app = "Firefox"
 else:
     subprocess.run(["open", "-a", "Safari", trabalho], check=True)
     nome_app = "Safari"
-if not esperar(60, lambda: (j := a.janelas.ativa()) is not None and "Planilha" in j.titulo):
+if not esperar(120, lambda: (j := a.janelas.ativa()) is not None and "Planilha" in j.titulo):
     falhar(f"navegador não abriu: {a.janelas.ativa()}")
 esperar(4)
 print("navegador:", a.janelas.ativa())
