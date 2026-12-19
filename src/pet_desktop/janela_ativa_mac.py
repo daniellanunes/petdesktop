@@ -109,6 +109,8 @@ class SistemaJanelasMac:
             erro, janela = self._ler(elemento, "AXFocusedWindow")
             if erro == _AX_NAO_RESPONDEU and self._ultima is not None and self._ultima[0] == pid:
                 return self._ultima[1]  # ocupado: considera que nada mudou
+            if not janela:  # sem foco no teclado (um painel por cima), a principal continua valendo
+                _erro, janela = self._ler(elemento, "AXMainWindow")
             if not janela:
                 return None
         finally:

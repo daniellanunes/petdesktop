@@ -8,6 +8,7 @@ fechada. Rode só em uma máquina de teste: ele age na janela que estiver na fre
 
 from __future__ import annotations
 
+import ctypes
 import faulthandler
 import os
 import subprocess
@@ -24,7 +25,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from pet_desktop import macos  # noqa: E402
 from pet_desktop import main as m  # noqa: E402
 
-faulthandler.dump_traceback_later(120, exit=True)  # travou: mostra onde e sai
+faulthandler.dump_traceback_later(200, exit=True)  # travou: mostra onde e sai
 
 CASO, FOTOS = sys.argv[1], Path(sys.argv[2])
 FOTOS.mkdir(parents=True, exist_ok=True)
@@ -55,6 +56,22 @@ def esperar(segundos: float, ate=lambda: False) -> bool:
             return True
         time.sleep(0.01)
     return False
+
+
+def diagnostico(momento: str) -> None:
+    """Diz se alguma janela do pet pegou o teclado (não pode)."""
+    objc = macos._objc()
+    ns = objc.enviar(objc.classe("NSApplication"), "sharedApplication")
+    chave = objc.enviar(ns, "keyWindow")
+    dono = next((type(w).__name__ for w in app.topLevelWidgets()
+                 if w.isVisible() and objc.enviar(int(w.winId()), "window") == chave), None) if chave else None
+    ativo = objc.enviar(ns, "isActive", restype=ctypes.c_bool)
+    frente = a.janelas._app_da_frente()
+    foco = None
+    if frente:
+        el = a.janelas._app(frente[0])
+        foco = a.janelas._ler(el, "AXFocusedWindow")[0]
+    print(f"  [{momento}] pet ativo={ativo} janela com teclado={dono or chave} frente={frente} AXFocusedWindow erro={foco}")
 
 
 def foto(nome: str) -> None:
@@ -91,8 +108,11 @@ print("afplay terminou com:", a.sons._afplay and a.sons._afplay.poll())
 subprocess.run(["open", "-a", "TextEdit", str(pasta / "relatorio.txt")], check=True)
 if not esperar(20, lambda: (j := a.janelas.ativa()) is not None and j.processo == "textedit"):
     falhar(f"TextEdit não veio para a frente: {a.janelas.ativa()}")
+diagnostico('antes do foco')
 a.iniciar_foco(25, 5)
-esperar(2)
+for i in range(4):
+    diagnostico(f'foco +{i * 0.5}s')
+    esperar(0.5)
 foto("foco")
 print("trabalho lembrado:", a._trabalho, a.janelas.ativa())
 
@@ -124,6 +144,7 @@ subprocess.run(["open", "-a", nome_app, insta], check=True)
 if not esperar(20, lambda: a._tipo_aviso == "guardiao"):
     falhar(f"o guardião não reagiu: {a.janelas.ativa()}")
 print("percebeu:", a.janelas.ativa())
+diagnostico("aviso")
 esperar(3)
 foto("aviso")
 if not a._aviso.isVisible() or not macos.na_mesa_ativa(a._aviso):
