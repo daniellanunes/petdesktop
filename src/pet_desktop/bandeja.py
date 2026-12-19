@@ -177,6 +177,11 @@ class Bandeja(QObject):
     remover_pet = Signal()  # tira da tela o pet do menu
     brincar_juntos = Signal()  # o pet do menu chama outro para brincar
     verificar_atualizacao = Signal()
+    foco_iniciado = Signal(int, int)  # (foco, pausa) em minutos; (0, 0) = os da configuração
+    foco_pausa_alternada = Signal()
+    foco_pulado = Signal()
+    foco_encerrado = Signal()
+    config_pedida = Signal()  # janela de foco, lembretes, distrações e sons
     brincadeira_escolhida = Signal(str)
     parar_brincadeira = Signal()
     monitor_escolhido = Signal(str)
@@ -366,6 +371,27 @@ class Bandeja(QObject):
         self._separador_titulo = self._menu.addSeparator()
         self._separador_titulo.setVisible(False)
 
+        # Foco e lembretes
+        self._menu_foco = self._menu.addMenu("Foco")
+        self._acoes_comecar_foco = []
+        for rotulo, foco, pausa in (
+            ("Começar (meus tempos)", 0, 0),
+            ("Começar 25 min / pausa 5", 25, 5),
+            ("Começar 50 min / pausa 10", 50, 10),
+        ):
+            acao = self._menu_foco.addAction(rotulo)
+            acao.triggered.connect(lambda _c=False, f=foco, p=pausa: self.foco_iniciado.emit(f, p))
+            self._acoes_comecar_foco.append(acao)
+        self._acao_pausar_foco = self._menu_foco.addAction("Parar o relógio")
+        self._acao_pausar_foco.triggered.connect(self.foco_pausa_alternada.emit)
+        self._acao_pular_foco = self._menu_foco.addAction("Ir para a pausa")
+        self._acao_pular_foco.triggered.connect(self.foco_pulado.emit)
+        self._acao_encerrar_foco = self._menu_foco.addAction("Encerrar foco")
+        self._acao_encerrar_foco.triggered.connect(self.foco_encerrado.emit)
+        self.definir_foco(False, False, False)
+        self._menu.addAction("Configurar foco e lembretes…").triggered.connect(self.config_pedida.emit)
+        self._menu.addSeparator()
+
         # Brincar (itens dependem da espécie do pet; ver definir_brincadeiras)
         self._menu_brincar = self._menu.addMenu("Brincar")
         self._acao_parar_brincadeira: QAction | None = None
@@ -501,6 +527,15 @@ class Bandeja(QObject):
             destino.addAction(acao)
             acoes[pet_id] = acao
         return acoes
+
+    def definir_foco(self, ativo: bool, relogio_parado: bool, na_pausa: bool) -> None:
+        """Sem foco, mostra só os "Começar"; em andamento, só os controles."""
+        for acao in self._acoes_comecar_foco:
+            acao.setVisible(not ativo)
+        for acao in (self._acao_pausar_foco, self._acao_pular_foco, self._acao_encerrar_foco):
+            acao.setVisible(ativo)
+        self._acao_pausar_foco.setText("Continuar o relógio" if relogio_parado else "Parar o relógio")
+        self._acao_pular_foco.setText("Voltar ao foco" if na_pausa else "Ir para a pausa")
 
     def definir_verificando(self, verificando: bool) -> None:
         """Enquanto a consulta ao GitHub não volta, o item fica desabilitado."""

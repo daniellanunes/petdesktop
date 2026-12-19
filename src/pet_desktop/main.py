@@ -23,6 +23,7 @@ from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QCursor, QDesktopServices, QFont, QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from pet_desktop.assistente import Assistente
 from pet_desktop.atualizacao import Resultado, VerificadorAtualizacao
 from pet_desktop.bandeja import Bandeja, criar_icone_padrao
 from pet_desktop.brincadeira import Brincadeira, EstadoPet, Ordem, Tipo, brincadeiras_da_especie
@@ -205,6 +206,11 @@ class PetVivo(QObject):
         self._convivio: Convivio | None = None
         self._ordem_convivio: Ordem | None = None
 
+        # Missão de guardião: correr até a janela que está distraindo a pessoa.
+        self._missao_x: float | None = None
+        self._missao_vx = 0.0
+        self._monitor_de_casa: int | None = None  # para voltar, se a janela era em outra tela
+
         # Cada pet acompanha o chão da sua própria tela.
         self.vigia = VigiaChao(intervalo=_INTERVALO_AMBIENTE_MS / 1000.0)
         self._restaurar_monitor(monitor)
@@ -385,6 +391,10 @@ class PetVivo(QObject):
             self._apresentar_agora()
             return
 
+        if self._missao_x is not None:
+            self._tick_missao(dt)
+            return
+
         if self._brincadeira is not None:
             self._tick_brincadeira(dt)
             return
@@ -397,6 +407,8 @@ class PetVivo(QObject):
 
         self._atualizar_carinho(dt)
         self.comportamento.atualizar(dt)
+        if self.pai.focando:
+            self._ficar_quieto()
         vx = (
             self.comportamento.fator_vx()
             * self.sprites.velocidade_fisica
@@ -471,6 +483,8 @@ class PetVivo(QObject):
         if not self._pode_interagir():
             return
         self.pai.cancelar_convivio_de(self)
+        self._missao_x = None
+        self._monitor_de_casa = None
         self._encerrar_brincadeira()
         self._encerrar_carinho(reagir=False)
         self._arrastando = True
@@ -639,7 +653,8 @@ class PetVivo(QObject):
         return self._visivel_usuario and not self._pausado and not self._em_tela_cheia
 
     def _animacao_atual(self) -> str:
-        if (self._brincadeira is not None or self._convivio is not None) and self._anim_brincadeira:
+        em_ordem = self._brincadeira is not None or self._convivio is not None or self._missao_x is not None
+        if em_ordem and self._anim_brincadeira:
             return self._anim_brincadeira
         if (
             self._carinho_ativo
@@ -905,6 +920,93 @@ class PetVivo(QObject):
         if self._dev_mode:
             self._sincronizar_depuracao()
 
+    # -- Foco, lembretes e guardião -------------------------------------------
+
+    def _ficar_quieto(self) -> None:
+        """Durante o foco o pet só senta e dorme, para não distrair."""
+        if self.comportamento.estado not in (Estado.PARADO, Estado.ANDANDO, Estado.CORRENDO):
+            return
+        estado, duracao = random.choice(((Estado.SENTADO, 20.0), (Estado.DORMINDO, 90.0)))
+        try:
+            self.comportamento.forcar(estado, duracao=duracao)
+        except (ValueError, KeyError):
+            self._forcar_estado_seguro(Estado.SENTADO)
+
+    def chamar_atencao(self) -> None:
+        """Acorda e dá um pulinho: tem recado para a pessoa."""
+        if self._arrastando or self._brincadeira is not None or self._missao_x is not None:
+            return
+        self.pai.cancelar_convivio_de(self)
+        if self.comportamento.estado in (Estado.DORMINDO, Estado.ANDANDO, Estado.CORRENDO, Estado.PARADO):
+            try:
+                self.comportamento.forcar(Estado.SENTADO, duracao=30.0)
+            except (ValueError, KeyError):
+                pass
+        self.movimento.pular(0.0, -self.sprites.altura * 5.0)
+
+    def comemorar(self) -> None:
+        """Começou a pausa do foco."""
+        self.chamar_atencao()
+        self.janela.mostrar_reacao("♥", 1800)
+
+    def correr_para(self, x: int, y: int) -> None:
+        """Larga tudo e corre até embaixo do ponto (x, y), mudando de tela se preciso."""
+        if self._arrastando:
+            return
+        self.pai.cancelar_convivio_de(self)
+        self._encerrar_brincadeira()
+        self._encerrar_carinho(reagir=False)
+        try:
+            destino = monitor_do_ponto(x, y)
+        except Exception:  # noqa: BLE001 - falha de ambiente não pode derrubar o app
+            destino = None
+        atual = self.vigia.estado.monitor.handle
+        if destino is not None and destino.handle != atual:
+            if self._monitor_de_casa is None:
+                self._monitor_de_casa = atual
+            self._ir_para_tela(destino.handle)
+        self._missao_x = float(x)
+        distancia = abs(x - (self.movimento.x + self.sprites.largura / 2.0))
+        # chega em até ~2,5 s, mesmo numa tela larga
+        self._missao_vx = max(self.sprites.velocidade_fisica * 2.2, distancia / 2.5)
+
+    def _tick_missao(self, dt: float) -> None:
+        assert self._missao_x is not None
+        dx = self._missao_x - (self.movimento.x + self.sprites.largura / 2.0)
+        direcao = 1 if dx >= 0 else -1
+        if abs(dx) <= max(4.0, self._missao_vx * dt):
+            ordem = Ordem(direcao=self.comportamento.direcao.value, animacoes=("brincando", "parado"))
+        else:
+            ordem = Ordem(vx=direcao * self._missao_vx, direcao=direcao, animacoes=("correndo", "andando"))
+        self._aplicar_ordem(ordem, dt)
+
+    def dar_o_bote(self) -> None:
+        """Pulão em cima da janela, na hora de fechar."""
+        self.movimento.pular(0.0, -self.sprites.altura * 10.0)
+
+    def largar_missao(self) -> None:
+        if self._missao_x is None:
+            return
+        self._missao_x = None
+        self._anim_brincadeira = None
+        self._mult_anim_brincadeira = 1.0
+        casa, self._monitor_de_casa = self._monitor_de_casa, None
+        if self._arrastando:
+            return
+        if casa is not None:
+            self._ir_para_tela(casa)
+        if not getattr(self.movimento, "no_chao", True):
+            self.comportamento.cair()
+        else:
+            self._forcar_estado_seguro(Estado.SENTADO)
+
+    def _ir_para_tela(self, handle: int) -> None:
+        mudanca = self.vigia.seguir_monitor(handle)
+        if mudanca is not None:
+            self._aplicar_mudanca_ambiente(mudanca)
+        _definir_chao(self.movimento, self.vigia.estado, cair=False)
+        self.movimento.centralizar()
+
     # -- Convívio com outros pets --------------------------------------------
 
     @property
@@ -918,6 +1020,8 @@ class PetVivo(QObject):
     def livre_para_conviver(self) -> bool:
         """Pode ser chamado para brincar com outro pet agora?"""
         if self._arrastando or self._brincadeira is not None or self._carinho_ativo or self._convivio:
+            return False
+        if self._missao_x is not None:
             return False
         if self.comportamento.estado in (Estado.ARRASTADO, Estado.CAINDO):
             return False
@@ -1015,6 +1119,7 @@ class Aplicacao(QObject):
         self._encerrando = False
 
         self.bandeja: Bandeja | None = None
+        self.assistente: Assistente | None = None
         self.vivos: list[PetVivo] = []
         self._convivios: list[tuple[Convivio, PetVivo, PetVivo]] = []
         self._rng = random.Random()
@@ -1089,8 +1194,20 @@ class Aplicacao(QObject):
         self._timer_ambiente.timeout.connect(self._checar_ambiente)
         self._timer_ambiente.start()
 
+        # Foco, lembretes e guardião (com relógio próprio)
+        self.assistente = Assistente(self)
+        self.bandeja.foco_iniciado.connect(lambda f, p: self.assistente.iniciar_foco(f or None, p or None))
+        self.bandeja.foco_pausa_alternada.connect(self.assistente.alternar_pausa_foco)
+        self.bandeja.foco_pulado.connect(self.assistente.pular_etapa)
+        self.bandeja.foco_encerrado.connect(self.assistente.encerrar_foco)
+        self.bandeja.config_pedida.connect(self.assistente.abrir_config)
+
         self._checar_ambiente()
         self._atualizar_execucao_loop()
+
+    @property
+    def focando(self) -> bool:
+        return self.assistente is not None and self.assistente.focando
 
     @property
     def dev_mode(self) -> bool:
@@ -1262,7 +1379,7 @@ class Aplicacao(QObject):
             if conv.terminou:
                 self._finalizar_convivio(conv, a, b, natural=True)
 
-        if len(self.vivos) < 2:
+        if len(self.vivos) < 2 or self.focando:  # no foco, ninguém bagunça sozinho
             return
         livres = [
             (i, p.participante())
@@ -1346,6 +1463,8 @@ class Aplicacao(QObject):
         self._encerrando = True
         self._timer_loop.stop()
         self._timer_ambiente.stop()
+        if self.assistente is not None:
+            self.assistente.limpar_recursos()
         for conv, a, b in list(self._convivios):
             conv.cancelar()
             self._finalizar_convivio(conv, a, b, natural=False)
@@ -1368,9 +1487,13 @@ class Aplicacao(QObject):
         self._tick_convivios(dt)
         for pet in list(self.vivos):
             pet.tick(dt)
+        if self.assistente is not None:
+            self.assistente.acompanhar()
 
     def _checar_ambiente(self) -> None:
-        em_tela_cheia = tela_cheia_ativa()
+        em_tela_cheia = tela_cheia_ativa() and not (
+            self.assistente is not None and self.assistente.precisa_aparecer
+        )
         if em_tela_cheia != self._em_tela_cheia:
             self._em_tela_cheia = em_tela_cheia
             for pet in self.vivos:
