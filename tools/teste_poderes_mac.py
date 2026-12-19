@@ -68,7 +68,13 @@ def ativo() -> bool:
     return bool(objc.enviar(ns, "isActive", restype=ctypes.c_bool))
 
 
+# Um programa em uso na frente: sem ele, o macOS ativa o único app aberto, que é o pet.
+nota = FOTOS / "nota.txt"
+nota.write_text("trabalho", encoding="utf-8")
 aplicacao = m.Aplicacao(app)
+esperar(1)
+subprocess.run(["open", "-a", "TextEdit", str(nota)], check=False, timeout=20)
+esperar(5)
 pet = aplicacao.selecionado
 esperar(3)
 conferir(not ativo(), "o pet não pega o teclado ao abrir")

@@ -170,7 +170,11 @@ class Assistente(QObject):
 
     def _avisar_rapido(self, som: str, notificacao: str, reacao: str) -> None:
         """Som + balãozinho do pet; com os pets fora da tela, uma notificação."""
+<<<<<<< HEAD
         if not self.em_tela_cheia:
+=======
+        if not self.app._em_tela_cheia:
+>>>>>>> origin/main
             # quem tem som próprio avisa com ele; os outros usam o sininho
             self.sons.tocar(self.app.selecionado.definicao.som or som)
         if self._pets_na_tela():
