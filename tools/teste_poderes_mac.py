@@ -100,7 +100,10 @@ sons.ambiente = True  # a opção vem desligada
 conferir(sons.tocar_ambiente("raposa"), "som de pet toca")
 conferir(sons.tocar("sininho_pausa"), "aviso toca por cima")
 conferir(not sons.tocar_ambiente("raposa"), "som de pet espera o aviso")
-esperar(2.5)
+inicio = time.time()
+while sons._afplay.poll() is None and time.time() - inicio < 15:
+    esperar(0.1)
+print(f"afplay: código {sons._afplay.poll()} em {time.time() - inicio:.1f} s")
 conferir(sons._afplay.poll() == 0, "afplay terminou sem erro")
 
 aplicacao.abrir_pokedex()
