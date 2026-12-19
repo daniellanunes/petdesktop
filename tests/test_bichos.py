@@ -12,7 +12,7 @@ from pet_desktop.sprites import DefinicaoPet, listar_pets
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 PETS = listar_pets(ASSETS, ignorar_invalidos=False)
-NOVOS = [p for p in PETS if p.especie not in ("Gato", "Cachorro", "Pokémon")]
+NOVOS = [p for p in PETS if p.especie not in ("Gato", "Cachorro")]
 
 
 def test_especies_novas() -> None:

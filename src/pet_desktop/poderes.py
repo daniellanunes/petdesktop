@@ -1,4 +1,4 @@
-"""Poderes e golpes dos pets (ex.: Pokémon): lógica pura e simulação de partículas.
+"""Poderes e golpes dos pets: lógica pura e simulação de partículas.
 
 Sem dependência de Qt para permitir testes unitários rápidos. A camada visual
 (``janela_poder.py``) apenas lê ``EfeitoPoder`` e desenha as partículas, raios e

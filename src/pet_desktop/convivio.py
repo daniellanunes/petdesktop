@@ -73,7 +73,7 @@ def _som_bravo(p: Participante) -> str:
 def escolher_tipo(a: Participante, b: Participante, rng: random.Random) -> TipoConvivio:
     """Brincadeira para dois pets acordados.
 
-    Dois pets com poderes (ex.: Pokémon) preferem uma batalha amigável; gato e
+    Dois pets com poderes preferem uma batalha amigável; gato e
     cachorro brincam mais de pega-pega.
     """
     if a.tem_poder and b.tem_poder:
