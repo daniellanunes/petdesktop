@@ -110,14 +110,14 @@ class DefinicaoPet:
     animacoes: dict[str, Animacao]
     comportamento: dict[str, Any]
     voz: str = "miau"   # som mostrado nos balões de reação (ex.: "miau", "au")
-    especie: str = ""   # agrupa no menu "Trocar pet" (ex.: "Gato", "Cachorro", "Pokémon")
-    raca: str = ""      # 2º nível do menu (ex.: "Salsichinha", ou tipo do Pokémon)
-    cor: str = ""       # 3º nível do menu (ex.: "Preto e fogo", ou nome do Pokémon)
+    especie: str = ""   # agrupa no menu "Trocar pet" (ex.: "Gato", "Cachorro")
+    raca: str = ""      # 2º nível do menu (ex.: "Salsichinha")
+    cor: str = ""       # 3º nível do menu (ex.: "Preto e fogo")
     ordem: int = 0      # posição no menu "Trocar pet" (menor primeiro)
-    som: str = ""       # caminho relativo em assets/sons/ sem .wav (ex.: "pokemon/025")
+    som: str = ""       # caminho relativo em assets/sons/ sem .wav (ex.: "pato")
     tipos: tuple[str, ...] = ()
     poder: DefinicaoPoder | None = None
-    numero: int = 0     # número na Pokédex (0 para pets comuns)
+    numero: int = 0     # desempate na ordem do menu
 
 
 # ---------------------------------------------------------------------------

@@ -24,8 +24,7 @@
 ## O que ele faz
 
 - 🐾 **Anda em cima da barra de tarefas**, sempre por cima das janelas, sem roubar o foco e sem aparecer no Alt+Tab.
-- 🐶🐱🐰⚡ **200 pets para escolher:** 50 bichinhos (gatos, cachorros, coelhos, hamsters, porquinhos-da-índia, capivaras, patos, papagaio, araras, calopsitas, jabutis e raposas) + os **150 primeiros Pokémon** (`#001 Bulbasaur` a `#150 Mewtwo`), cada um com seu som e seu poder característico.
-- ⚡ **Poderes e batalha amigável:** use o poder do Pokémon pelo menu, veja ele soltar um poderzinho sozinho na barra de tarefas e assista a batalhas amigáveis quando há dois Pokémon na tela.
+- 🐶🐱🐰 **50 pets para escolher:** gatos, cachorros, coelhos, hamsters, porquinhos-da-índia, capivaras, patos, papagaio, araras, calopsitas, jabutis e raposas, cada um com seu jeito e sua voz.
 - 🎯 **Ajuda você a focar:** ciclos de foco e pausa, com o tempo aparecendo em cima do pet.
 - 🛡️ **Pet guardião:** abriu o Instagram no meio do foco? Ele corre até a janela, avisa, fecha a aba e traz você de volta ao trabalho.
 - 💧 **Lembretes com som:** beber água, alongar ou o que você escrever, por intervalo, horário ou uma vez só.
@@ -71,15 +70,13 @@ Tudo fica no menu: clique com o **botão direito no pet** ou no **ícone da band
 |---|---|
 | **Foco** | Começa, para, pula ou encerra um ciclo de foco e pausa. |
 | **Configurar foco e lembretes…** | Tempos, lembretes, lista de distrações, sons e o resumo de hoje. |
-| **Usar poder** | Dispara o golpe assinatura do Pokémon (com efeito visual e som próprio). |
 | **Brincar** | Bolinha, ossinho e petisco para cachorros; novelo, cordinha, laser e peixinho para gatos; e "Chamar aqui". |
 | **Ocultar pet / Pausar** | Esconde o pet ou congela ele no lugar. |
 | **Velocidade** | Lenta, normal, rápida ou turbo. |
 | **Tela** | Lista os monitores conectados; escolha onde o pet vai ficar. |
 | **Trocar pet** | **Animal ▸ Raça ▸ Cor.** A troca é na hora e o pet continua no mesmo lugar. |
 | **Adicionar pet** | Põe mais um pet na tela (até 6), também por **Animal ▸ Raça ▸ Cor**. |
-| **Pokédex (150 Pokémon)…** | Janela pesquisável por número, nome, tipo ou poder, com prévia de som e sprite. |
-| **Brincar juntos** | O pet chama o vizinho mais perto para brincar (ou batalhar, se forem dois Pokémon). |
+| **Brincar juntos** | O pet chama o vizinho mais perto para brincar agora. |
 | **Remover este pet** | Tira o pet da tela (sempre fica pelo menos um). |
 | **Ignorar cliques** | O mouse passa "através" do pet (bom para não atrapalhar o trabalho). |
 | **Iniciar com o Windows / com o Mac** | Abre o pet sozinho quando você liga o computador (no Mac, cria um LaunchAgent em `~/Library/LaunchAgents`). |
@@ -186,18 +183,18 @@ No Mac o atalho **Ctrl+Alt+Q** não existe (um atalho global pediria permissão 
 ### Gerando o executável
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Versao 1.3.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Versao 1.3.1
 ```
 
-O resultado fica em `dist\pet-desktop\pet-desktop.exe`, e o zip do release em `dist\pet-desktop-v1.3.0-windows.zip` (PyInstaller `--onedir`, que abre mais rápido e gera menos alarme falso de antivírus que `--onefile`).
+O resultado fica em `dist\pet-desktop\pet-desktop.exe`, e o zip do release em `dist\pet-desktop-v1.3.1-windows.zip` (PyInstaller `--onedir`, que abre mais rápido e gera menos alarme falso de antivírus que `--onefile`).
 
 ### Gerando o app para Mac
 
 ```bash
-./scripts/build_macos.sh 1.3.0
+./scripts/build_macos.sh 1.3.1
 ```
 
-O resultado fica em `dist/Pet Desktop.app`, com o instalador em `dist/pet-desktop-v1.3.0-macos.dmg` e o zip em `dist/pet-desktop-v1.3.0-macos.zip`. O script marca o app como `LSUIElement` (sem ícone no Dock) e o assina ad-hoc. O app gerado roda na arquitetura do Python usado no build (Intel ou Apple Silicon).
+O resultado fica em `dist/Pet Desktop.app`, com o instalador em `dist/pet-desktop-v1.3.1-macos.dmg` e o zip em `dist/pet-desktop-v1.3.1-macos.zip`. O script marca o app como `LSUIElement` (sem ícone no Dock) e o assina ad-hoc. O app gerado roda na arquitetura do Python usado no build (Intel ou Apple Silicon).
 
 O número passado em `-Versao` (ou para `build_macos.sh`) precisa ser igual ao `VERSAO` de `src/pet_desktop/atualizacao.py`: é com ele que o app compara as versões em "Verificar atualização".
 
@@ -211,7 +208,6 @@ Os sprites são gerados por código, em pixel art 32×32, sem depender de nenhum
 | `tools/gerar_pinscher.py` | O pinscher, derivado do desenho da Capitu. |
 | `tools/gerar_capitu.py` | A Capitu, uma cachorrinha desenhada à parte. |
 | `tools/gerar_bichos.py` | Coelhos, hamsters, porquinhos-da-índia, capivaras, patos, aves, jabutis e raposas. |
-| `tools/gerar_pokemons.py` | Os 150 primeiros Pokémon (sprites animados + cries `.wav` + poderes). |
 | `tools/gerar_sons.py` | Os sons dos pets e os sininhos. |
 | `tools/gerar_midia_readme.py` | As imagens e os GIFs deste README. |
 
@@ -254,7 +250,6 @@ src/pet_desktop/
   plataforma.py       fontes e instância única por sistema
   poderes.py          simulação de partículas e golpes assinatura (18 estilos)
   janela_poder.py     desenha os efeitos visuais dos poderes na tela
-  janela_pokedex.py   seletor Pokédex pesquisável dos 150 Pokémon
 ```
 
 ## Limitações conhecidas

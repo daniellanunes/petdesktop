@@ -1260,7 +1260,7 @@ class Aplicacao(QObject):
         self.selecionado: PetVivo = self.vivos[0]
 
         # Bandeja
-        ordem_especies = {"Gato": 0, "Cachorro": 1, "Pokémon": 2}
+        ordem_especies = {"Gato": 0, "Cachorro": 1}
         definicoes_menu = sorted(
             definicoes,
             key=lambda d: (
@@ -1272,7 +1272,6 @@ class Aplicacao(QObject):
                 d.id,
             ),
         )
-        self._janela_pokedex = None
         lista_pets = [(d.id, d.nome, d.especie, d.raca, d.cor) for d in definicoes_menu]
         self.bandeja = Bandeja(
             _criar_icone_pet(self.selecionado.sprites),
@@ -1296,7 +1295,6 @@ class Aplicacao(QObject):
         self.bandeja.brincadeira_escolhida.connect(self.iniciar_brincadeira)
         self.bandeja.parar_brincadeira.connect(self.parar_brincadeira)
         self.bandeja.usar_poder.connect(self.usar_poder)
-        self.bandeja.pokedex_pedida.connect(self.abrir_pokedex)
         self.bandeja.definir_fonte_monitores(lambda: self.selecionado._opcoes_monitores())
         self.bandeja.monitor_escolhido.connect(self.mover_para_monitor)
         if self._dev_mode:
@@ -1359,38 +1357,6 @@ class Aplicacao(QObject):
 
     def usar_poder(self) -> None:
         self.selecionado.usar_poder()
-
-    def abrir_pokedex(self) -> None:
-        """Abre a janela Pokédex pesquisável com os Pokémon instalados."""
-        pokemons = [d for d in self.pets.values() if d.especie == "Pokémon"]
-        if not pokemons:
-            return
-        from pet_desktop.janela_pokedex import JanelaPokedex
-
-        if self._janela_pokedex is None:
-            self._janela_pokedex = JanelaPokedex(
-                pokemons,
-                tocar_som=self._tocar_som_definicao,
-                escala=self.selecionado.vigia.estado.monitor.escala,
-                pode_adicionar=len(self.vivos) < MAXIMO_PETS,
-            )
-            self._janela_pokedex.pet_escolhido.connect(self.trocar_pet)
-            self._janela_pokedex.pet_adicionado.connect(self.adicionar_pet)
-            self._janela_pokedex.finished.connect(self._ao_fechar_pokedex)
-        else:
-            self._janela_pokedex.definir_pode_adicionar(len(self.vivos) < MAXIMO_PETS)
-        self._janela_pokedex.show()
-        self._janela_pokedex.raise_()
-        self._janela_pokedex.activateWindow()
-
-    def _ao_fechar_pokedex(self) -> None:
-        if self._janela_pokedex is not None:
-            self._janela_pokedex.deleteLater()
-            self._janela_pokedex = None
-
-    def _tocar_som_definicao(self, defn: DefinicaoPet) -> None:
-        if self.assistente is not None:
-            self.assistente.sons.tocar(som_da_voz(defn.voz, defn.som))
 
     def mover_para_monitor(self, chave: str) -> None:
         self.selecionado.mover_para_monitor(chave)
@@ -1458,8 +1424,6 @@ class Aplicacao(QObject):
         self._agenda.adiar(self._rng.uniform(4.0, 8.0))  # logo vão se conhecer
         self._salvar_pets()
         self._sincronizar_menu()
-        if self._janela_pokedex is not None:
-            self._janela_pokedex.definir_pode_adicionar(len(self.vivos) < MAXIMO_PETS)
         return novo
 
     def remover_pet_selecionado(self) -> None:
@@ -1477,8 +1441,6 @@ class Aplicacao(QObject):
             self.selecionado = self.vivos[0]
         self._salvar_pets()
         self._sincronizar_menu(completo=True)
-        if self._janela_pokedex is not None:
-            self._janela_pokedex.definir_pode_adicionar(len(self.vivos) < MAXIMO_PETS)
 
     def brincar_juntos(self) -> None:
         """Pelo menu: o pet selecionado chama o pet mais perto (na mesma tela) para brincar."""
@@ -1644,8 +1606,6 @@ class Aplicacao(QObject):
             self._finalizar_convivio(conv, a, b, natural=False)
         for pet in self.vivos:
             pet.limpar_recursos()
-        if self._janela_pokedex is not None:
-            self._janela_pokedex.close()
         if self.bandeja is not None:
             self.bandeja.ocultar()
 
@@ -1732,8 +1692,6 @@ class Aplicacao(QObject):
         self.bandeja.definir_poder(
             f"{sel.definicao.poder.emoji} {sel.definicao.poder.nome}" if sel.definicao.poder else None
         )
-        total_poke = sum(1 for d in self.pets.values() if d.especie == "Pokémon")
-        self.bandeja.definir_tem_pokedex(total_poke)
         self.bandeja.definir_pets_na_tela(
             len(self.vivos), MAXIMO_PETS, sel.definicao.nome if len(self.vivos) > 1 else None
         )

@@ -6,7 +6,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$Versao = '1.3.0'
+    [string]$Versao = '1.3.1'
 )
 
 Set-StrictMode -Version Latest

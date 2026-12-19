@@ -1,7 +1,6 @@
-"""Teste real dos poderes, dos sons e da Pokédex no macOS (GitHub Actions).
+"""Teste real dos poderes e dos sons no macOS (GitHub Actions).
 
-Confere a janela do poder (nível, cliques, teclado), o tocador de som e se a Pokédex abre
-e recebe o teclado.
+Confere a janela do poder (nível, cliques, teclado) e o tocador de som.
 
     python tools/teste_poderes_mac.py pasta_das_fotos
 """
@@ -105,18 +104,6 @@ while sons._afplay.poll() is None and time.time() - inicio < 15:
     esperar(0.1)
 print(f"afplay: código {sons._afplay.poll()} em {time.time() - inicio:.1f} s")
 conferir(sons._afplay.poll() == 0, "afplay terminou sem erro")
-
-aplicacao.abrir_pokedex()
-esperar(3)
-dialogo = aplicacao._janela_pokedex
-conferir(dialogo is not None and dialogo.isVisible() and dialogo.isActiveWindow(), "a Pokédex abre na frente")
-if dialogo is not None:
-    tela = dialogo.screen().availableGeometry()
-    conferir(tela.contains(dialogo.frameGeometry()), "a Pokédex cabe na tela")
-    conferir(dialogo._lista.count() == len(dialogo._pokemons), "a Pokédex lista tudo")
-    dialogo.close()
-    esperar(0.5)
-    conferir(aplicacao._janela_pokedex is None, "a Pokédex fecha")
 
 aplicacao.limpar_recursos()
 print("erros:", erros or "nenhum")

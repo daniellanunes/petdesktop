@@ -45,7 +45,7 @@ jobs:
             echo "::endgroup::"
           done
           exit $falhou
-      - name: Poderes, sons e Pokédex de verdade
+      - name: Poderes e sons de verdade
         if: always()
         timeout-minutes: 5
         run: .venv/bin/python -u tools/teste_poderes_mac.py fotos
