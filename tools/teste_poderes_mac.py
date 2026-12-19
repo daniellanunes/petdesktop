@@ -90,6 +90,7 @@ for estilo in EstiloPoder:
 
 sons = aplicacao.assistente.sons
 sons._aviso_ate = 0.0
+sons.ambiente = True  # a opção vem desligada
 conferir(sons.tocar_ambiente("raposa"), "som de pet toca")
 conferir(sons.tocar("sininho_pausa"), "aviso toca por cima")
 conferir(not sons.tocar_ambiente("raposa"), "som de pet espera o aviso")

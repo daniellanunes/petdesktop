@@ -45,7 +45,7 @@ def som_da_voz(voz: str, som: str = "") -> str:
 
 class Sons:
     def __init__(self, pasta: Path, *, volume: int = 70, mudo: bool = False,
-                 ambiente: bool = True) -> None:
+                 ambiente: bool = False) -> None:
         self._pasta = Path(pasta)
         self._prontos: dict[tuple[str, int], Path] = {}
         self._temporaria: tempfile.TemporaryDirectory[str] | None = None
