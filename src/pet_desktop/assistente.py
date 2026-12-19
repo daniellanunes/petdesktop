@@ -62,6 +62,7 @@ class Assistente(QObject):
             app.pasta_assets / "sons",
             volume=self._ler_volume(),
             mudo=app._ler_bool_salvo("som_mudo", False),
+            ambiente=app._ler_bool_salvo("som_pets", True),
         )
         self.janelas = janelas or sistema_de_janelas()
         self._pediu_permissao = False
@@ -428,7 +429,8 @@ class Assistente(QObject):
         return (self._porta_voz or self.app.selecionado).vigia.estado.monitor.escala
 
     def _tocar_voz(self) -> None:
-        self.sons.tocar(som_da_voz((self._porta_voz or self.app.selecionado).definicao.voz))
+        pet = self._porta_voz or self.app.selecionado
+        self.sons.tocar(som_da_voz(pet.definicao.voz, pet.definicao.som))
 
     def _notificar(self, titulo: str, texto: str) -> None:
         if self.app.bandeja is not None:
@@ -466,6 +468,7 @@ class Assistente(QObject):
         fechar: bool,
         volume: int,
         mudo: bool,
+        sons_dos_pets: bool = True,
     ) -> None:
         """Grava e passa a usar. Um foco em andamento mantém a etapa atual."""
         agora = datetime.now()
@@ -484,6 +487,7 @@ class Assistente(QObject):
         self.guardiao.distracoes = list(distracoes)
         self.guardiao.fechar = fechar
         self.sons.volume, self.sons.mudo = volume, mudo
+        self.sons.ambiente = sons_dos_pets
 
         self._gravar("foco", foco.para_dict())
         self._salvar_lembretes()
@@ -492,6 +496,7 @@ class Assistente(QObject):
         s.setValue("guardiao_fechar", fechar)
         s.setValue("som_volume", volume)
         s.setValue("som_mudo", mudo)
+        s.setValue("som_pets", sons_dos_pets)
         self._sincronizar()
 
     def config_foco_salva(self) -> ConfigFoco:

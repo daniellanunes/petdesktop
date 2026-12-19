@@ -24,7 +24,8 @@
 ## O que ele faz
 
 - 🐾 **Anda em cima da barra de tarefas**, sempre por cima das janelas, sem roubar o foco e sem aparecer no Alt+Tab.
-- 🐶🐱 **25 pets para escolher:** gatos e cachorros de várias raças e cores, cada raça com um formato próprio.
+- 🐶🐱🐰⚡ **200 pets para escolher:** 50 bichinhos (gatos, cachorros, coelhos, hamsters, porquinhos-da-índia, capivaras, patos, papagaio, araras, calopsitas, jabutis e raposas) + os **150 primeiros Pokémon** (`#001 Bulbasaur` a `#150 Mewtwo`), cada um com seu som e seu poder característico.
+- ⚡ **Poderes e batalha amigável:** use o poder do Pokémon pelo menu, veja ele soltar um poderzinho sozinho na barra de tarefas e assista a batalhas amigáveis quando há dois Pokémon na tela.
 - 🎯 **Ajuda você a focar:** ciclos de foco e pausa, com o tempo aparecendo em cima do pet.
 - 🛡️ **Pet guardião:** abriu o Instagram no meio do foco? Ele corre até a janela, avisa, fecha a aba e traz você de volta ao trabalho.
 - 💧 **Lembretes com som:** beber água, alongar ou o que você escrever, por intervalo, horário ou uma vez só.
@@ -70,13 +71,15 @@ Tudo fica no menu: clique com o **botão direito no pet** ou no **ícone da band
 |---|---|
 | **Foco** | Começa, para, pula ou encerra um ciclo de foco e pausa. |
 | **Configurar foco e lembretes…** | Tempos, lembretes, lista de distrações, sons e o resumo de hoje. |
+| **Usar poder** | Dispara o golpe assinatura do Pokémon (com efeito visual e som próprio). |
 | **Brincar** | Bolinha, ossinho e petisco para cachorros; novelo, cordinha, laser e peixinho para gatos; e "Chamar aqui". |
 | **Ocultar pet / Pausar** | Esconde o pet ou congela ele no lugar. |
 | **Velocidade** | Lenta, normal, rápida ou turbo. |
 | **Tela** | Lista os monitores conectados; escolha onde o pet vai ficar. |
 | **Trocar pet** | **Animal ▸ Raça ▸ Cor.** A troca é na hora e o pet continua no mesmo lugar. |
 | **Adicionar pet** | Põe mais um pet na tela (até 6), também por **Animal ▸ Raça ▸ Cor**. |
-| **Brincar juntos** | O pet chama o vizinho mais perto para brincar agora. |
+| **Pokédex (150 Pokémon)…** | Janela pesquisável por número, nome, tipo ou poder, com prévia de som e sprite. |
+| **Brincar juntos** | O pet chama o vizinho mais perto para brincar (ou batalhar, se forem dois Pokémon). |
 | **Remover este pet** | Tira o pet da tela (sempre fica pelo menos um). |
 | **Ignorar cliques** | O mouse passa "através" do pet (bom para não atrapalhar o trabalho). |
 | **Iniciar com o Windows / com o Mac** | Abre o pet sozinho quando você liga o computador (no Mac, cria um LaunchAgent em `~/Library/LaunchAgents`). |
@@ -108,7 +111,7 @@ No **Mac**, com um app em tela cheia os pets não aparecem, mas o aviso do guard
 | Você faz | O pet faz |
 |---|---|
 | Deixa o mouse parado em cima dele | Senta, fecha os olhos e pede mais carinho ("prrr ♥", "au! ♥"). Com carinho bastante, ele dorme. |
-| Um clique | Para e mia ou late para você. |
+| Um clique | Para e fala com você: mia, late, grasna, assobia… |
 | Clique duplo | Sai correndo (ou acorda, se estiver dormindo). |
 | Arrasta | Pega o pet no colo. Ao soltar, ele cai até a barra de tarefas. |
 
@@ -131,7 +134,7 @@ Enquanto o brinquedo está na mão, o clique não vai para a área de trabalho n
 Cada raça tem formato e tamanho próprios (o salsichinha é comprido e baixinho, o labrador e o Maine Coon são grandões, o pinscher é pequenininho), e cada cor é uma variação da raça.
 
 <p align="center">
-  <img src="docs/midia/racas.png" alt="Tabela com todas as raças e cores de gatos e cachorros" width="820">
+  <img src="docs/midia/racas.png" alt="Tabela com todos os bichos, raças e cores" width="820">
 </p>
 
 Todos têm as mesmas animações:
@@ -183,18 +186,18 @@ No Mac o atalho **Ctrl+Alt+Q** não existe (um atalho global pediria permissão 
 ### Gerando o executável
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Versao 1.2.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Versao 1.3.0
 ```
 
-O resultado fica em `dist\pet-desktop\pet-desktop.exe`, e o zip do release em `dist\pet-desktop-v1.2.0-windows.zip` (PyInstaller `--onedir`, que abre mais rápido e gera menos alarme falso de antivírus que `--onefile`).
+O resultado fica em `dist\pet-desktop\pet-desktop.exe`, e o zip do release em `dist\pet-desktop-v1.3.0-windows.zip` (PyInstaller `--onedir`, que abre mais rápido e gera menos alarme falso de antivírus que `--onefile`).
 
 ### Gerando o app para Mac
 
 ```bash
-./scripts/build_macos.sh 1.2.0
+./scripts/build_macos.sh 1.3.0
 ```
 
-O resultado fica em `dist/Pet Desktop.app`, com o instalador em `dist/pet-desktop-v1.2.0-macos.dmg` e o zip em `dist/pet-desktop-v1.2.0-macos.zip`. O script marca o app como `LSUIElement` (sem ícone no Dock) e o assina ad-hoc. O app gerado roda na arquitetura do Python usado no build (Intel ou Apple Silicon).
+O resultado fica em `dist/Pet Desktop.app`, com o instalador em `dist/pet-desktop-v1.3.0-macos.dmg` e o zip em `dist/pet-desktop-v1.3.0-macos.zip`. O script marca o app como `LSUIElement` (sem ícone no Dock) e o assina ad-hoc. O app gerado roda na arquitetura do Python usado no build (Intel ou Apple Silicon).
 
 O número passado em `-Versao` (ou para `build_macos.sh`) precisa ser igual ao `VERSAO` de `src/pet_desktop/atualizacao.py`: é com ele que o app compara as versões em "Verificar atualização".
 
@@ -207,7 +210,9 @@ Os sprites são gerados por código, em pixel art 32×32, sem depender de nenhum
 | `tools/gerar_sprites_placeholder.py` | Gatos e cachorros por **raça** (formato) × **cor** (paleta). Para criar uma cor nova, basta uma linha em `VARIANTES`. |
 | `tools/gerar_pinscher.py` | O pinscher, derivado do desenho da Capitu. |
 | `tools/gerar_capitu.py` | A Capitu, uma cachorrinha desenhada à parte. |
-| `tools/gerar_sons.py` | O latido, o miado e os sininhos. |
+| `tools/gerar_bichos.py` | Coelhos, hamsters, porquinhos-da-índia, capivaras, patos, aves, jabutis e raposas. |
+| `tools/gerar_pokemons.py` | Os 150 primeiros Pokémon (sprites animados + cries `.wav` + poderes). |
+| `tools/gerar_sons.py` | Os sons dos pets e os sininhos. |
 | `tools/gerar_midia_readme.py` | As imagens e os GIFs deste README. |
 
 Cada pet é uma pasta em `assets/<id>/` com a folha de sprites (`<id>.png`) e um JSON que diz o nome, a espécie, a raça e a cor (é isso que monta o menu), o tamanho do quadro, o zoom, a velocidade, a "voz" (`miau`, `au`), as animações (linha, quadros, fps) e as regras de comportamento (quanto tempo fica em cada estado e para qual estado vai depois). Qualquer pasta válida em `assets/` aparece sozinha no menu.
@@ -247,6 +252,9 @@ src/pet_desktop/
   janela_ativa_mac.py o mesmo no macOS (API de Acessibilidade)
   macos.py            integração com o Cocoa (nível, Spaces, Dock, LaunchAgent)
   plataforma.py       fontes e instância única por sistema
+  poderes.py          simulação de partículas e golpes assinatura (18 estilos)
+  janela_poder.py     desenha os efeitos visuais dos poderes na tela
+  janela_pokedex.py   seletor Pokédex pesquisável dos 150 Pokémon
 ```
 
 ## Limitações conhecidas

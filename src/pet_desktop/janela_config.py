@@ -281,11 +281,16 @@ class JanelaConfig(QDialog):
         self.volume.setValue(sons.volume)
         self.mudo = QCheckBox("Sem som")
         self.mudo.setChecked(sons.mudo)
+        self.sons_dos_pets = QCheckBox("Sons dos pets (poderes e cliques)")
+        self.sons_dos_pets.setChecked(sons.ambiente)
+        self.sons_dos_pets.setToolTip("Desligado, os lembretes, o foco e o guardião continuam com som.")
         aba = QWidget()
         formulario = QFormLayout(aba)
         formulario.addRow("Volume", self.volume)
         formulario.addRow("", self.mudo)
-        voz = som_da_voz(self._assistente.app.selecionado.definicao.voz)
+        formulario.addRow("", self.sons_dos_pets)
+        pet = self._assistente.app.selecionado.definicao
+        voz = som_da_voz(pet.voz, pet.som)
         linha = QHBoxLayout()
         for rotulo, nome in (("Voz do pet", voz), ("Pausa", "sininho_pausa"), ("Foco", "sininho_foco")):
             botao = QPushButton(f"▶ {rotulo}")
@@ -382,5 +387,6 @@ class JanelaConfig(QDialog):
             fechar=self.avisar_e_fechar.isChecked(),
             volume=self.volume.value(),
             mudo=self.mudo.isChecked(),
+            sons_dos_pets=self.sons_dos_pets.isChecked(),
         )
         super().accept()

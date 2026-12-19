@@ -1,5 +1,6 @@
 # Testa o pet em um Mac de verdade e gera o instalador (.dmg).
-# O instalador fica em "Artifacts", na página da execução. Nada é publicado sozinho.
+# O instalador só é gerado com [instalador] na mensagem do commit ou rodando à mão; ele fica
+# em "Artifacts", na página da execução. Nada é publicado sozinho.
 name: macOS
 
 on:
@@ -44,13 +45,17 @@ jobs:
             echo "::endgroup::"
           done
           exit $falhou
-      - name: Gerar o instalador
+      - name: Poderes, sons e Pokédex de verdade
         if: always()
+        timeout-minutes: 5
+        run: .venv/bin/python -u tools/teste_poderes_mac.py fotos
+      - name: Gerar o instalador
+        if: always() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[instalador]'))
         run: |
           VERSAO=$(sed -n 's/^VERSAO = "\([^"]*\)".*/\1/p' src/pet_desktop/atualizacao.py)
           ./scripts/build_macos.sh "$VERSAO"
       - name: Conferir o app
-        if: always()
+        if: always() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[instalador]'))
         timeout-minutes: 5
         run: |
           mkdir -p fotos

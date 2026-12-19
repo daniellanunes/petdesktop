@@ -39,12 +39,15 @@ from pet_desktop.barra_tarefas import (
     tela_cheia_ativa,
 )
 from pet_desktop.comportamento import Comportamento, Direcao, Estado, PerfilComportamento
-from pet_desktop.convivio import Agenda, Convivio, Participante, escolher_tipo
+from pet_desktop.convivio import Agenda, Convivio, Participante, TipoConvivio, escolher_tipo
 from pet_desktop.janela import JanelaPet
 from pet_desktop.janela_brinquedo import JanelaBrinquedo
 from pet_desktop.janela_mao import JanelaMao
+from pet_desktop.janela_poder import JanelaPoder
 from pet_desktop.movimento import Movimento
 from pet_desktop.plataforma import FONTE_INTERFACE, TravaArquivo
+from pet_desktop.poderes import EfeitoPoder
+from pet_desktop.sons import som_da_voz
 from pet_desktop.sprites import DefinicaoPet, Sprites, listar_pets, pasta_assets
 
 __all__ = ["Aplicacao", "PetVivo", "configurar_ambiente_dpi", "main"]
@@ -210,9 +213,15 @@ class PetVivo(QObject):
         self._mult_anim_brincadeira = 1.0
         self._pos_menu_pet: tuple[int, int, float] | None = None
 
-        # Convívio com outro pet (pega-pega, lutinha...): a Aplicacao manda as ordens.
+        # Convívio com outro pet (pega-pega, lutinha, batalha...): a Aplicacao manda as ordens.
         self._convivio: Convivio | None = None
         self._ordem_convivio: Ordem | None = None
+
+        # Poderes (golpes assinatura com efeito visual e disparo espontâneo)
+        self._efeito_poder: EfeitoPoder | None = None
+        self._janela_poder: JanelaPoder | None = None
+        self._poder_anim_restante = 0.0
+        self._prox_poder_auto = random.uniform(22.0, 50.0)
 
         # Missão de guardião: correr até a janela que está distraindo a pessoa.
         self._missao_x: float | None = None
@@ -309,6 +318,7 @@ class PetVivo(QObject):
         self._cancelar_arrasto_se_ativo()
         self.pai.cancelar_convivio_de(self)
         self._encerrar_brincadeira()
+        self._encerrar_poder()
         self._encerrar_carinho(reagir=False)
         x_anterior = self.movimento.x
         self._montar_pet(nova_definicao, self.vigia.estado, preservar_x=x_anterior)
@@ -317,6 +327,9 @@ class PetVivo(QObject):
         self.sprites.tocar(self._animacao_atual(), self.comportamento.direcao)
         self._apresentar_agora()
         self.janela.mostrar_reacao(f"{self.definicao.voz}!", 1200)
+        if self.definicao.som:
+            self.tocar_som()
+        self._prox_poder_auto = random.uniform(18.0, 45.0)
         self.pai._ao_pet_mudar(self)
 
     def mover_para_monitor(self, chave: str) -> None:
@@ -375,24 +388,28 @@ class PetVivo(QObject):
 
     def ocultar(self) -> None:
         self._cancelar_arrasto_se_ativo()
+        self._encerrar_poder()
         self.janela.ocultar()
 
     def limpar_recursos(self) -> None:
         """Encerra a brincadeira e fecha as janelas deste pet."""
         self._cancelar_arrasto_se_ativo()
         self._encerrar_brincadeira()
-        for janela in (self._janela_brinquedo, self._janela_mao, self.janela):
+        self._encerrar_poder()
+        for janela in (self._janela_brinquedo, self._janela_mao, self._janela_poder, self.janela):
             if janela is not None:
                 janela.hide()
                 janela.close()
                 janela.deleteLater()  # libera a memória (pets podem ser adicionados e removidos)
         self._janela_brinquedo = None
         self._janela_mao = None
+        self._janela_poder = None
 
     # -- Loop principal e checagem de ambiente -------------------------------
 
     def tick(self, dt: float) -> None:
         """Avança um quadro deste pet (chamado pelo loop da Aplicacao)."""
+        self._tick_poder(dt)
         if self._arrastando:
             self.sprites.tocar(self._animacao_atual(), self.comportamento.direcao)
             self.sprites.atualizar(dt)
@@ -413,7 +430,18 @@ class PetVivo(QObject):
                 self._aplicar_ordem(ordem, dt)
             return
 
+        if self._poder_anim_restante > 0.0:
+            self._poder_anim_restante = max(0.0, self._poder_anim_restante - dt)
+        # No ar ele não para para posar: segue o fluxo normal e continua caindo.
+        if self._poder_anim_restante > 0.0 and getattr(self.movimento, "no_chao", True):
+            anim, mult = self._escolher_animacao(("atacando", "brincando", "pulando", "parado"))
+            self.sprites.tocar(anim, self.comportamento.direcao)
+            self.sprites.atualizar(dt * mult)
+            self._apresentar_agora()
+            return
+
         self._atualizar_carinho(dt)
+        self._atualizar_poder_espontaneo(dt)
         self.comportamento.atualizar(dt)
         if self.pai.focando:
             self._ficar_quieto()
@@ -464,6 +492,8 @@ class PetVivo(QObject):
         else:
             self._forcar_estado_seguro(Estado.SENTADO)
             self.janela.mostrar_reacao(f"{self.definicao.voz}!", 1200)
+        if self.definicao.som:
+            self.tocar_som()
 
         self.sprites.tocar(self._animacao_atual(), self.comportamento.direcao)
         self._apresentar_agora()
@@ -871,6 +901,8 @@ class PetVivo(QObject):
         self.comportamento.definir_direcao(direcao)
         if ordem.reacao:
             self.janela.mostrar_reacao(ordem.reacao, ordem.duracao_reacao_ms)
+        if ordem.usar_poder_em is not None:
+            self.usar_poder(alvo=ordem.usar_poder_em)
 
         preferidas = ordem.animacoes
         if not getattr(self.movimento, "no_chao", True):
@@ -1046,6 +1078,8 @@ class PetVivo(QObject):
             no_chao=bool(getattr(self.movimento, "no_chao", True)),
             dormindo=self.dormindo,
             monitor=self.monitor_chave,
+            tem_poder=self.definicao.poder is not None,
+            y_centro=self.movimento.y + self.sprites.altura * 0.48,
         )
 
     def preparar_para_conviver(self) -> bool:
@@ -1088,6 +1122,92 @@ class PetVivo(QObject):
             self._forcar_estado_seguro(Estado.PARADO)
         self.sprites.tocar(self._animacao_atual(), self.comportamento.direcao)
         self._apresentar_agora()
+
+    # -- Poderes e sons do pet -----------------------------------------------
+
+    def tocar_som(self) -> None:
+        """Toca o som próprio do pet. É som ambiente: dá para desligar e não corta avisos."""
+        # No Mac quem sabe da tela cheia é o assistente (o pet some com a troca de mesa).
+        if self.pai.assistente is None or self.pai.assistente.em_tela_cheia:
+            return
+        nome = som_da_voz(self.definicao.voz, self.definicao.som)
+        self.pai.assistente.sons.tocar_ambiente(nome)
+
+    def _origem_poder(self) -> tuple[float, float]:
+        dx = self.sprites.largura * (0.68 if self.comportamento.direcao is Direcao.DIREITA else 0.32)
+        return (self.movimento.x + dx, self.movimento.y + self.sprites.altura * 0.48)
+
+    def usar_poder(
+        self,
+        *,
+        alvo: tuple[float, float] | None = None,
+        espontaneo: bool = False,
+    ) -> bool:
+        """Dispara o poder assinatura do pet com som, balão e efeito visual."""
+        poder = self.definicao.poder
+        if poder is None or self._arrastando or not self._visivel_usuario or self._em_tela_cheia:
+            return False
+        if not espontaneo and alvo is None:
+            self.pai.cancelar_convivio_de(self)
+            self._encerrar_brincadeira()
+            self._encerrar_carinho(reagir=False)
+            if self.dormindo:
+                self._forcar_estado_seguro(Estado.PARADO)
+
+        direcao = self.comportamento.direcao.value
+        if alvo is not None:
+            centro = self.movimento.x + self.sprites.largura / 2.0
+            direcao = 1 if alvo[0] >= centro else -1
+            self.comportamento.definir_direcao(Direcao.DIREITA if direcao > 0 else Direcao.ESQUERDA)
+
+        duracao = 1.15 if espontaneo else 1.55
+        self._efeito_poder = EfeitoPoder(
+            poder,
+            origem=self._origem_poder(),
+            direcao=direcao,
+            altura_pet=float(self.sprites.altura),
+            alvo=alvo,
+            duracao=duracao,
+            rng=self.pai._rng,
+        )
+        if self._janela_poder is None:
+            self._janela_poder = JanelaPoder()
+        if alvo is None:
+            self._poder_anim_restante = 0.85
+        self.janela.mostrar_reacao(poder.texto_balao, 1700)
+        self.tocar_som()
+        self._efeito_poder.atualizar(0.016, self._origem_poder())
+        self._janela_poder.mostrar(self._efeito_poder)
+        return True
+
+    def _tick_poder(self, dt: float) -> None:
+        if self._efeito_poder is None:
+            return
+        vivo = self._efeito_poder.atualizar(dt, self._origem_poder())
+        if self._janela_poder is not None:
+            self._janela_poder.mostrar(self._efeito_poder if vivo else None)
+        if not vivo:
+            self._efeito_poder = None
+
+    def _atualizar_poder_espontaneo(self, dt: float) -> None:
+        if self.definicao.poder is None or self.pai.focando or self._carinho_ativo:
+            return
+        if self.comportamento.estado in (Estado.DORMINDO, Estado.ARRASTADO, Estado.CAINDO):
+            return
+        if not getattr(self.movimento, "no_chao", True):
+            return
+        self._prox_poder_auto -= dt
+        if self._prox_poder_auto <= 0.0:
+            self._prox_poder_auto = self.pai._rng.uniform(28.0, 62.0)
+            self.usar_poder(espontaneo=True)
+
+    def _encerrar_poder(self) -> None:
+        if self._efeito_poder is not None:
+            self._efeito_poder.cancelar()
+            self._efeito_poder = None
+        self._poder_anim_restante = 0.0
+        if self._janela_poder is not None:
+            self._janela_poder.esconder()
 
 
 # ---------------------------------------------------------------------------
@@ -1140,7 +1260,7 @@ class Aplicacao(QObject):
         self.selecionado: PetVivo = self.vivos[0]
 
         # Bandeja
-        ordem_especies = {"Gato": 0, "Cachorro": 1}
+        ordem_especies = {"Gato": 0, "Cachorro": 1, "Pokémon": 2}
         definicoes_menu = sorted(
             definicoes,
             key=lambda d: (
@@ -1148,9 +1268,11 @@ class Aplicacao(QObject):
                 d.especie,
                 d.id not in ("gato", "capitu"),  # pets "da casa" primeiro
                 d.ordem,  # ordem do gerador: raças agrupadas, cores na sequência
+                d.numero,
                 d.id,
             ),
         )
+        self._janela_pokedex = None
         lista_pets = [(d.id, d.nome, d.especie, d.raca, d.cor) for d in definicoes_menu]
         self.bandeja = Bandeja(
             _criar_icone_pet(self.selecionado.sprites),
@@ -1173,6 +1295,8 @@ class Aplicacao(QObject):
         self.bandeja.brincar_juntos.connect(self.brincar_juntos)
         self.bandeja.brincadeira_escolhida.connect(self.iniciar_brincadeira)
         self.bandeja.parar_brincadeira.connect(self.parar_brincadeira)
+        self.bandeja.usar_poder.connect(self.usar_poder)
+        self.bandeja.pokedex_pedida.connect(self.abrir_pokedex)
         self.bandeja.definir_fonte_monitores(lambda: self.selecionado._opcoes_monitores())
         self.bandeja.monitor_escolhido.connect(self.mover_para_monitor)
         if self._dev_mode:
@@ -1232,6 +1356,41 @@ class Aplicacao(QObject):
 
     def parar_brincadeira(self) -> None:
         self.selecionado.parar_brincadeira()
+
+    def usar_poder(self) -> None:
+        self.selecionado.usar_poder()
+
+    def abrir_pokedex(self) -> None:
+        """Abre a janela Pokédex pesquisável com os Pokémon instalados."""
+        pokemons = [d for d in self.pets.values() if d.especie == "Pokémon"]
+        if not pokemons:
+            return
+        from pet_desktop.janela_pokedex import JanelaPokedex
+
+        if self._janela_pokedex is None:
+            self._janela_pokedex = JanelaPokedex(
+                pokemons,
+                tocar_som=self._tocar_som_definicao,
+                escala=self.selecionado.vigia.estado.monitor.escala,
+                pode_adicionar=len(self.vivos) < MAXIMO_PETS,
+            )
+            self._janela_pokedex.pet_escolhido.connect(self.trocar_pet)
+            self._janela_pokedex.pet_adicionado.connect(self.adicionar_pet)
+            self._janela_pokedex.finished.connect(self._ao_fechar_pokedex)
+        else:
+            self._janela_pokedex.definir_pode_adicionar(len(self.vivos) < MAXIMO_PETS)
+        self._janela_pokedex.show()
+        self._janela_pokedex.raise_()
+        self._janela_pokedex.activateWindow()
+
+    def _ao_fechar_pokedex(self) -> None:
+        if self._janela_pokedex is not None:
+            self._janela_pokedex.deleteLater()
+            self._janela_pokedex = None
+
+    def _tocar_som_definicao(self, defn: DefinicaoPet) -> None:
+        if self.assistente is not None:
+            self.assistente.sons.tocar(som_da_voz(defn.voz, defn.som))
 
     def mover_para_monitor(self, chave: str) -> None:
         self.selecionado.mover_para_monitor(chave)
@@ -1294,9 +1453,13 @@ class Aplicacao(QObject):
         novo = PetVivo(self, definicao, monitor=ref.monitor_nome, x=x)
         self.vivos.append(novo)
         novo.janela.mostrar_reacao(f"{definicao.voz}! ♥", 1500)
+        if definicao.som:
+            novo.tocar_som()
         self._agenda.adiar(self._rng.uniform(4.0, 8.0))  # logo vão se conhecer
         self._salvar_pets()
         self._sincronizar_menu()
+        if self._janela_pokedex is not None:
+            self._janela_pokedex.definir_pode_adicionar(len(self.vivos) < MAXIMO_PETS)
         return novo
 
     def remover_pet_selecionado(self) -> None:
@@ -1314,6 +1477,8 @@ class Aplicacao(QObject):
             self.selecionado = self.vivos[0]
         self._salvar_pets()
         self._sincronizar_menu(completo=True)
+        if self._janela_pokedex is not None:
+            self._janela_pokedex.definir_pode_adicionar(len(self.vivos) < MAXIMO_PETS)
 
     def brincar_juntos(self) -> None:
         """Pelo menu: o pet selecionado chama o pet mais perto (na mesma tela) para brincar."""
@@ -1332,7 +1497,8 @@ class Aplicacao(QObject):
             self.cancelar_convivio_de(p)
         if not (pet.preparar_para_conviver() and outro.preparar_para_conviver()):
             return
-        tipo = escolher_tipo(pet.participante(), outro.participante(), self._rng)
+        pa, pb = pet.participante(), outro.participante()
+        tipo = TipoConvivio.BATALHA if (pa.tem_poder and pb.tem_poder) else escolher_tipo(pa, pb, self._rng)
         self._iniciar_convivio(tipo, pet, outro)
 
     def abrir_menu_do_pet(self, pet: PetVivo, x: int, y: int) -> None:
@@ -1478,6 +1644,8 @@ class Aplicacao(QObject):
             self._finalizar_convivio(conv, a, b, natural=False)
         for pet in self.vivos:
             pet.limpar_recursos()
+        if self._janela_pokedex is not None:
+            self._janela_pokedex.close()
         if self.bandeja is not None:
             self.bandeja.ocultar()
 
@@ -1561,6 +1729,11 @@ class Aplicacao(QObject):
             self.bandeja.definir_brincadeiras(itens)
             self.bandeja.atualizar_escala(sel.vigia.estado.monitor.escala)
         self.bandeja.definir_brincando(sel._brincadeira is not None)
+        self.bandeja.definir_poder(
+            f"{sel.definicao.poder.emoji} {sel.definicao.poder.nome}" if sel.definicao.poder else None
+        )
+        total_poke = sum(1 for d in self.pets.values() if d.especie == "Pokémon")
+        self.bandeja.definir_tem_pokedex(total_poke)
         self.bandeja.definir_pets_na_tela(
             len(self.vivos), MAXIMO_PETS, sel.definicao.nome if len(self.vivos) > 1 else None
         )

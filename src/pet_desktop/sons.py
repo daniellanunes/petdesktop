@@ -11,6 +11,7 @@ import logging
 import subprocess
 import sys
 import tempfile
+import time
 import wave
 from pathlib import Path
 
@@ -19,21 +20,62 @@ __all__ = ["Sons", "som_da_voz"]
 logger = logging.getLogger(__name__)
 
 
-def som_da_voz(voz: str) -> str:
-    return "miado" if voz == "miau" else "latido"
+_SOM_POR_VOZ = {
+    "au": "latido",
+    "miau": "miado",
+    "snif": "coelho",
+    "squic": "hamster",
+    "cuí": "porquinho",
+    "tchuc": "capivara",
+    "quá": "pato",
+    "piu": "patinho",
+    "loro": "papagaio",
+    "arara": "arara",
+    "fiu": "calopsita",
+    "hmm": "jabuti",
+    "iap": "raposa",
+}
+
+
+def som_da_voz(voz: str, som: str = "") -> str:
+    if som:
+        return som
+    return _SOM_POR_VOZ.get(voz, "latido")
 
 
 class Sons:
-    def __init__(self, pasta: Path, *, volume: int = 70, mudo: bool = False) -> None:
+    def __init__(self, pasta: Path, *, volume: int = 70, mudo: bool = False,
+                 ambiente: bool = True) -> None:
         self._pasta = Path(pasta)
         self._prontos: dict[tuple[str, int], Path] = {}
         self._temporaria: tempfile.TemporaryDirectory[str] | None = None
         self._afplay: subprocess.Popen[bytes] | None = None
         self.volume = volume
         self.mudo = mudo
+        self.ambiente = ambiente  # sons que os pets fazem por conta própria (poderes, cliques)
+        self._aviso_ate = 0.0  # enquanto um aviso toca, os sons de ambiente esperam
 
     def tocar(self, nome: str) -> bool:
-        """Começa a tocar e volta na hora. Um som novo interrompe o anterior."""
+        """Toca um aviso (lembrete, foco, guardião) e volta na hora. Interrompe o som anterior."""
+        if not self._tocar(nome):
+            return False
+        self._aviso_ate = time.monotonic() + self._duracao(nome)
+        return True
+
+    def tocar_ambiente(self, nome: str) -> bool:
+        """Toca um som do pet, se estiverem ligados e nenhum aviso estiver tocando."""
+        if not self.ambiente or time.monotonic() < self._aviso_ate:
+            return False
+        return self._tocar(nome)
+
+    def _duracao(self, nome: str) -> float:
+        try:
+            with wave.open(str(self._pasta / f"{nome}.wav"), "rb") as w:
+                return w.getnframes() / w.getframerate()
+        except (OSError, EOFError, wave.Error, ZeroDivisionError):
+            return 0.0
+
+    def _tocar(self, nome: str) -> bool:
         volume = max(0, min(int(self.volume), 100))
         if self.mudo or volume == 0 or sys.platform not in ("win32", "darwin"):
             return False
@@ -91,7 +133,8 @@ class Sons:
         ganho = (volume / 100.0) ** 2  # o ouvido percebe o volume em escala curva
         for i, a in enumerate(amostras):
             amostras[i] = int(a * ganho)
-        pronto = Path(self._temporaria.name) / f"{nome}-{volume}.wav"
+        nome_limpo = nome.replace("/", "_").replace("\\", "_")
+        pronto = Path(self._temporaria.name) / f"{nome_limpo}-{volume}.wav"
         with wave.open(str(pronto), "wb") as saida:
             saida.setparams(parametros)
             saida.writeframes(amostras.tobytes())

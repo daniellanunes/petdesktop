@@ -1,4 +1,4 @@
-# Gera o executável do pet-desktop (PyInstaller --onedir) e o zip para o release.
+﻿# Gera o executável do pet-desktop (PyInstaller --onedir) e o zip para o release.
 # Uso, a partir da raiz do projeto:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 [-Versao 1.0.0]
 # Saída: dist\pet-desktop\pet-desktop.exe  e  dist\pet-desktop-v<versao>-windows.zip
@@ -6,7 +6,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$Versao = '1.0.0'
+    [string]$Versao = '1.3.0'
 )
 
 Set-StrictMode -Version Latest
