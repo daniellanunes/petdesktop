@@ -15,6 +15,9 @@ from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from pet_desktop import macos
+from pet_desktop.plataforma import FONTE_INTERFACE
+
 __all__ = ["JanelaAviso", "JanelaContador", "JanelaFala"]
 
 _WM_MOUSEACTIVATE = 0x0021
@@ -54,7 +57,24 @@ class _JanelaFlutuante(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        # macOS: janelas Qt.Tool somem quando o app perde o foco, a menos deste atributo.
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
+        self.sobre_tela_cheia = False  # só no macOS; ver macos.configurar_janela
         self._bico_x = -1  # onde o biquinho aponta; -1 = meio
+
+    def show(self) -> None:
+        super().show()
+        if macos.NO_MAC:
+            passa = bool(self.windowFlags() & Qt.WindowType.WindowTransparentForInput)
+            macos.configurar_janela(self, atravessavel=passa, sobre_tela_cheia=self.sobre_tela_cheia)
+            macos.trazer_para_frente(self)
+
+    def raise_(self) -> None:
+        # No macOS, o raise_ do Qt ativa o app inteiro e tira o teclado de quem está digitando.
+        if macos.NO_MAC:
+            macos.trazer_para_frente(self)
+        else:
+            super().raise_()
 
     def _pintar_balao(self, p: QPainter, e: float) -> None:
         """Corpo arredondado com o biquinho apontando para o pet."""
@@ -124,7 +144,7 @@ class JanelaAviso(_JanelaFlutuante):
     def mostrar(self, texto: str, botoes: Sequence[tuple[str, str]], escala: float = 1.0) -> None:
         """``botoes``: (id, rótulo); o primeiro fica em destaque."""
         e = self._escala = max(1.0, float(escala))
-        fonte = QFont("Segoe UI")
+        fonte = QFont(FONTE_INTERFACE)
         fonte.setPixelSize(round(14 * e))
         fonte.setWeight(QFont.Weight.DemiBold)
         self._texto.setFont(fonte)
@@ -142,7 +162,7 @@ class JanelaAviso(_JanelaFlutuante):
             botao.setStyleSheet(
                 f"QPushButton {{ background: {fundo}; color: {cor}; border: none;"
                 f" border-radius: {round(6 * e)}px; padding: {round(5 * e)}px {round(12 * e)}px;"
-                f" font: 600 {round(12 * e)}px 'Segoe UI'; }}"
+                f" font: 600 {round(12 * e)}px '{FONTE_INTERFACE}'; }}"
                 f"QPushButton:hover {{ background: {passou}; }}"
             )
             botao.clicked.connect(lambda _c=False, b=id_: self.respondeu.emit(b))
@@ -193,7 +213,7 @@ class JanelaFala(_JanelaFlutuante):
     def mostrar(self, texto: str, escala: float = 1.0) -> None:
         e = self._escala = max(1.0, float(escala))
         self._texto = _quebravel(texto)
-        fonte = QFont("Segoe UI")
+        fonte = QFont(FONTE_INTERFACE)
         fonte.setPixelSize(round(14 * e))
         fonte.setWeight(QFont.Weight.DemiBold)
         self.setFont(fonte)
@@ -229,7 +249,7 @@ class JanelaContador(_JanelaFlutuante):
 
     def mostrar(self, texto: str, *, descanso: bool, escala: float = 1.0) -> None:
         cor = QColor("#2e8b57") if descanso else QColor(_DESTAQUE)
-        fonte = QFont("Segoe UI")
+        fonte = QFont(FONTE_INTERFACE)
         fonte.setPixelSize(round(12 * max(1.0, escala)))
         fonte.setWeight(QFont.Weight.Bold)
         if texto != self._texto or cor != self._cor or fonte != self.font():

@@ -22,6 +22,13 @@ Regras de uso (ver docs/ARQUITETURA.md §4.1 e §6 e o ADR 0002):
   falham. ``listar_monitores`` tem um fallback de emergência e só levanta
   ``ErroWin32`` se nem isso funcionar. ``VigiaChao.reconsultar`` nunca levanta.
 
+**macOS:** a geometria vem do Qt (``QScreen``), em pontos lógicos, que é a unidade
+que o Qt usa para mover janelas e ler o cursor no Mac. ``availableGeometry`` já
+desconta a barra de menus e o Dock, então o "chão" é o topo do Dock quando ele está
+embaixo, ou a borda inferior da tela quando ele está na lateral ou oculto. A escala
+é sempre 1.0: o próprio macOS cuida do Retina. Tela cheia não precisa ser detectada:
+apps em tela cheia ganham um Space próprio, onde a janela do pet não aparece.
+
 As funções puras (``calcular_chao``, ``calcular_area_util``,
 ``ajustar_para_ocultacao``, ``inferir_borda``, ``escolher_monitor``…) não tocam no
 Win32. Por isso o módulo pode ser importado e testado em qualquer sistema.
@@ -504,11 +511,104 @@ def _monitor_de_emergencia(api: _Api) -> Monitor:
 # ---------------------------------------------------------------------------
 
 
+# ---------------------------------------------------------------------------
+# macOS: geometria pelo Qt (QScreen)
+# ---------------------------------------------------------------------------
+
+_NO_MAC = sys.platform == "darwin"
+
+
+def _de_qrect(rect) -> Retangulo:  # noqa: ANN001 - QRect
+    return Retangulo(rect.x(), rect.y(), rect.x() + rect.width(), rect.y() + rect.height())
+
+
+def _handle_tela(nome: str) -> int:
+    """Identificador estável de uma QScreen (o nome não muda enquanto ela estiver conectada)."""
+    import zlib
+
+    return zlib.crc32(nome.encode("utf-8")) or 1
+
+
+def _telas_qt() -> list:
+    from PySide6.QtGui import QGuiApplication
+
+    if QGuiApplication.instance() is None:
+        raise ErroWin32("crie o QApplication antes de consultar as telas")
+    return list(QGuiApplication.screens())
+
+
+def _monitor_da_tela(tela, principal) -> Monitor:  # noqa: ANN001 - QScreen
+    nome = tela.name() or tela.model() or "tela"
+    return Monitor(
+        handle=_handle_tela(nome),
+        area_total=_de_qrect(tela.geometry()),
+        area_trabalho=_de_qrect(tela.availableGeometry()),
+        escala=1.0,
+        principal=tela is principal or tela == principal,
+        nome=nome,
+    )
+
+
+def _listar_monitores_mac() -> list[Monitor]:
+    from PySide6.QtGui import QGuiApplication
+
+    telas = _telas_qt()
+    if not telas:
+        raise ErroWin32("nenhuma tela disponível")
+    principal = QGuiApplication.primaryScreen()
+    monitores = [m for t in telas if not (m := _monitor_da_tela(t, principal)).area_total.vazio]
+    if not monitores:
+        raise ErroWin32("nenhuma tela com área válida")
+    return _normalizar_principal(monitores)
+
+
+def _consultar_dock_mac() -> BarraTarefas | None:
+    """Descreve o Dock pela folga entre ``geometry`` e ``availableGeometry`` das telas.
+
+    A barra de menus (topo) não conta. Sem folga embaixo/nas laterais, o Dock está
+    oculto (ou em outra tela) e a função devolve ``None``.
+    """
+    try:
+        monitores = _listar_monitores_mac()
+    except ErroWin32:
+        return None
+    melhor: tuple[int, Borda, Retangulo] | None = None
+    for m in monitores:
+        t, w = m.area_total, m.area_trabalho
+        folgas = (
+            (t.base - w.base, Borda.INFERIOR, Retangulo(t.esquerda, w.base, t.direita, t.base)),
+            (w.esquerda - t.esquerda, Borda.ESQUERDA, Retangulo(t.esquerda, w.topo, w.esquerda, t.base)),
+            (t.direita - w.direita, Borda.DIREITA, Retangulo(w.direita, w.topo, t.direita, t.base)),
+        )
+        for folga, borda, ret in folgas:
+            if folga > 0 and (melhor is None or folga > melhor[0]):
+                melhor = (folga, borda, ret)
+    if melhor is None:
+        return None
+    return BarraTarefas(borda=melhor[1], retangulo=melhor[2], oculta_automaticamente=False, sempre_no_topo=True)
+
+
+def _monitor_do_ponto_mac(x: int, y: int) -> Monitor:
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QGuiApplication
+
+    monitores = _listar_monitores_mac()
+    tela = QGuiApplication.screenAt(QPoint(x, y))
+    if tela is not None:
+        handle = _handle_tela(tela.name() or tela.model() or "tela")
+        for monitor in monitores:
+            if monitor.handle == handle:
+                return monitor
+    return escolher_monitor(monitores, x, y)
+
+
 def listar_monitores() -> list[Monitor]:
     """Lista os monitores ativos, com o principal primeiro. Nunca devolve uma lista vazia.
 
-    Levanta ``ErroWin32`` apenas fora do Windows ou se nem o fallback funcionar.
+    Levanta ``ErroWin32`` apenas em sistema sem suporte ou se nem o fallback funcionar.
     """
+    if _NO_MAC:
+        return _listar_monitores_mac()
     api = _api()
     handles: list[int] = []
 
@@ -533,6 +633,8 @@ def listar_monitores() -> list[Monitor]:
 def monitor_do_ponto(x: int, y: int) -> Monitor:
     """Monitor que contém (x, y) ou o mais próximo dele. Nunca falha no Windows."""
     x, y = int(x), int(y)
+    if _NO_MAC:
+        return _monitor_do_ponto_mac(x, y)
     monitores = listar_monitores()
     api = _api()
     try:
@@ -550,8 +652,10 @@ def consultar_barra() -> BarraTarefas | None:
     """Consulta a barra de tarefas principal via SHAppBarMessage.
 
     Devolve ``None`` se não houver barra, por exemplo com o Explorer reiniciando,
-    em outro shell ou fora do Windows. Nunca levanta exceção.
+    em outro shell ou em sistema sem suporte. No macOS descreve o Dock. Nunca levanta exceção.
     """
+    if _NO_MAC:
+        return _consultar_dock_mac()
     try:
         api = _api()
     except ErroWin32:
@@ -603,7 +707,11 @@ def obter_chao(monitor: Monitor, barra: BarraTarefas | None = None) -> Retangulo
 
 
 def tela_cheia_ativa() -> bool:
-    """True se houver app em tela cheia ou modo apresentação. Em caso de dúvida, False."""
+    """True se houver app em tela cheia ou modo apresentação. Em caso de dúvida, False.
+
+    No macOS é sempre False: o app em tela cheia ocupa um Space próprio e a janela
+    do pet (sem ``FullScreenAuxiliary``) já não aparece lá.
+    """
     try:
         api = _api()
     except ErroWin32:

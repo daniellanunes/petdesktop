@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 from pet_desktop.distracoes import Distracao
 from pet_desktop.foco import ConfigFoco
 from pet_desktop.lembretes import NOMES_DIAS, TODOS_OS_DIAS, Lembrete, TipoLembrete
+from pet_desktop.plataforma import FONTE_INTERFACE
 from pet_desktop.sons import som_da_voz
 
 if TYPE_CHECKING:
@@ -167,7 +168,7 @@ class JanelaConfig(QDialog):
         super().__init__(None)
         self._assistente = assistente
         escala = max(1.0, assistente.app.selecionado.vigia.estado.monitor.escala)
-        fonte = QFont("Segoe UI")
+        fonte = QFont(FONTE_INTERFACE)
         fonte.setPixelSize(round(13 * escala))
         self.setFont(fonte)
         self.setWindowTitle("pet-desktop: foco e lembretes")
@@ -258,6 +259,15 @@ class JanelaConfig(QDialog):
         linha.addWidget(adicionar)
         linha.addWidget(remover)
         caixa.addLayout(linha)
+        if not self._assistente.janelas.permitido():
+            caixa.addWidget(_nota(
+                "Falta uma permissão: em Ajustes do Sistema → Privacidade e Segurança → Acessibilidade, "
+                "ligue o Pet Desktop. Sem ela, o pet não vê nem fecha as distrações."
+            ))
+            permitir = QPushButton("Permitir no Mac…")
+            permitir.setAutoDefault(False)
+            permitir.clicked.connect(lambda _c=False: self._assistente.janelas.pedir_permissao())
+            caixa.addWidget(permitir)
         caixa.addWidget(_nota(
             "O pet fecha só a aba, mas um texto não enviado nela se perde. Ele reconhece o site pelo "
             "título da janela ativa, só durante o foco, e não grava nem envia o que você abre."

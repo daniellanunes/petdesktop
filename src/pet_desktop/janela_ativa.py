@@ -14,7 +14,7 @@ from ctypes import wintypes
 
 from pet_desktop.distracoes import JanelaInfo
 
-__all__ = ["SistemaJanelas"]
+__all__ = ["SistemaJanelas", "sistema_de_janelas"]
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +107,12 @@ class SistemaJanelas:
             rect.left, rect.top, rect.right, rect.bottom,
         )
 
+    def permitido(self) -> bool:
+        return True  # só o macOS exige permissão
+
+    def pedir_permissao(self) -> None:
+        pass
+
     def existe(self, hwnd: int) -> bool:
         return self._user32 is not None and bool(self._user32.IsWindow(hwnd) and self._user32.IsWindowVisible(hwnd))
 
@@ -154,3 +160,14 @@ class SistemaJanelas:
             return os.path.basename(caminho.value).lower()
         finally:
             self._kernel32.CloseHandle(handle)
+
+
+def sistema_de_janelas():  # noqa: ANN201 - SistemaJanelas ou SistemaJanelasMac
+    if sys.platform == "darwin":
+        from pet_desktop.janela_ativa_mac import SistemaJanelasMac
+
+        try:
+            return SistemaJanelasMac()
+        except (OSError, AttributeError, ValueError):
+            logger.warning("API de Acessibilidade indisponível; o guardião não vai agir", exc_info=True)
+    return SistemaJanelas()

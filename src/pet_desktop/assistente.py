@@ -21,10 +21,11 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QRect, Qt, QTimer
 
+from pet_desktop import macos
 from pet_desktop.distracoes import Acao, Distracao, Guardiao, JanelaInfo, identificar, ler_distracoes
 from pet_desktop.foco import ConfigFoco, Evento, Fase, Foco
 from pet_desktop.janela_aviso import JanelaAviso, JanelaContador
-from pet_desktop.janela_ativa import SistemaJanelas
+from pet_desktop.janela_ativa import SistemaJanelas, sistema_de_janelas
 from pet_desktop.lembretes import ID_AGUA, AgendaLembretes, Lembrete, TipoLembrete, lembretes_padrao
 from pet_desktop.resumo import Resumo
 from pet_desktop.sons import Sons, som_da_voz
@@ -63,7 +64,8 @@ class Assistente(QObject):
             mudo=app._ler_bool_salvo("som_mudo", False),
             ambiente=app._ler_bool_salvo("som_pets_sempre", False),
         )
-        self.janelas = janelas or SistemaJanelas()
+        self.janelas = janelas or sistema_de_janelas()
+        self._pediu_permissao = False
 
         self._aviso = JanelaAviso()
         self._aviso.respondeu.connect(self._ao_responder)
@@ -99,6 +101,14 @@ class Assistente(QObject):
         """O guardião está agindo: o pet aparece mesmo sobre um vídeo em tela cheia."""
         return self._tipo_aviso == "guardiao" or self._porta_voz is not None
 
+    @property
+    def em_tela_cheia(self) -> bool:
+        """Há um app em tela cheia escondendo os pets."""
+        if self.app._em_tela_cheia or not macos.NO_MAC or self.precisa_aparecer:
+            return self.app._em_tela_cheia
+        janela = self.app.selecionado.janela
+        return janela.isVisible() and not macos.na_mesa_ativa(janela)
+
     # -- Foco --------------------------------------------------------------------
 
     def iniciar_foco(self, foco_min: int | None = None, pausa_min: int | None = None) -> None:
@@ -111,6 +121,10 @@ class Assistente(QObject):
         self._trabalho = None
         self._janela_vista = (0, 0.0)
         self._comecar_foco()
+        vigia_algo = any(d.ligada for d in self.guardiao.distracoes)
+        if vigia_algo and not self._pediu_permissao and not self.janelas.permitido():
+            self._pediu_permissao = True  # uma vez por execução; o foco funciona sem ela
+            self.janelas.pedir_permissao()
 
     def alternar_pausa_foco(self) -> None:
         self.foco.alternar_pausa(time.time())
@@ -156,7 +170,7 @@ class Assistente(QObject):
 
     def _avisar_rapido(self, som: str, notificacao: str, reacao: str) -> None:
         """Som + balãozinho do pet; com os pets fora da tela, uma notificação."""
-        if not self.app._em_tela_cheia:
+        if not self.em_tela_cheia:
             # quem tem som próprio avisa com ele; os outros usam o sininho
             self.sons.tocar(self.app.selecionado.definicao.som or som)
         if self._pets_na_tela():
@@ -251,7 +265,7 @@ class Assistente(QObject):
                 continue
             if self.focando and not lembrete.importante:
                 continue
-            if self.app._em_tela_cheia:
+            if self.em_tela_cheia:
                 if id_ not in self._notificados:
                     self._notificados.add(id_)
                     self._notificar("Lembrete", lembrete.texto)
@@ -311,6 +325,7 @@ class Assistente(QObject):
         self._porta_voz = self.app.selecionado
         self._tipo_aviso = "guardiao"
         self.app._checar_ambiente()  # traz o pet de volta se ele sumiu pela tela cheia
+        self._porta_voz.janela.definir_sobre_tela_cheia(True)
         janela = self.guardiao.janela
         if janela is not None and self._pets_na_tela() and not self.app._pausado:
             self._porta_voz.correr_para(*janela.centro)
@@ -352,6 +367,7 @@ class Assistente(QObject):
         pet, self._porta_voz = self._porta_voz, None
         self._pediu_fechar = False
         if pet is not None and pet in self.app.vivos:
+            pet.janela.definir_sobre_tela_cheia(False)
             pet.largar_missao()
             if reacao:
                 pet.janela.mostrar_reacao(reacao, 2200)
@@ -359,7 +375,7 @@ class Assistente(QObject):
     def _lembrar_trabalho(self, janela: JanelaInfo | None, agora: float) -> None:
         if janela is None or not janela.titulo or self.guardiao.ocupado:
             return
-        if janela.processo == "explorer.exe" or identificar(janela, self.guardiao.distracoes) is not None:
+        if janela.processo in ("explorer.exe", "finder") or identificar(janela, self.guardiao.distracoes) is not None:
             return
         if self._trabalho is None:
             self._trabalho = janela.hwnd
@@ -374,6 +390,7 @@ class Assistente(QObject):
         self._tipo_aviso = tipo
         self._aviso_desde = time.monotonic()
         self._contador.hide()
+        self._aviso.sobre_tela_cheia = tipo == "guardiao"
         self._aviso.mostrar(texto, botoes, self._escala())
         self.acompanhar()
 
@@ -407,7 +424,7 @@ class Assistente(QObject):
     # -- Auxiliares ----------------------------------------------------------------
 
     def _pets_na_tela(self) -> bool:
-        return self.app._visivel_usuario and not self.app._em_tela_cheia
+        return self.app._visivel_usuario and not self.em_tela_cheia
 
     def _escala(self) -> float:
         return (self._porta_voz or self.app.selecionado).vigia.estado.monitor.escala

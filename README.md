@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b>Um bichinho de estimação em pixel art que mora na sua área de trabalho do Windows.</b><br>
-  Ele usa a barra de tarefas como chão: anda, senta, dorme, gosta de carinho e corre atrás da bolinha que você joga com o mouse.
+  <b>Um bichinho de estimação em pixel art que mora na sua área de trabalho do Windows e do Mac.</b><br>
+  Ele usa a barra de tarefas (ou o Dock, no Mac) como chão: anda, senta, dorme, gosta de carinho e corre atrás da bolinha que você joga com o mouse.
 </p>
 
 <p align="center">
@@ -45,12 +45,22 @@
 Não precisa instalar nada, nem Python. O Windows pode mostrar o aviso **"O Windows protegeu o computador"**, porque o executável não tem assinatura digital: clique em **Mais informações → Executar assim mesmo**.
 
 > Requer **Windows 10 ou 11** (64 bits).
->
-> **Mac (macOS 12 ou mais novo):** baixe o `.dmg` na mesma página de Releases. O código dele está na branch [`macos`](https://github.com/daniellanunes/petdesktop/tree/macos).
+
+### macOS
+
+1. Baixe o instalador `pet-desktop-v...-macos.dmg` em **[Releases](https://github.com/daniellanunes/petdesktop/releases)** (ou gere o seu, veja [Gerando o app para Mac](#gerando-o-app-para-mac)).
+2. Abra o `.dmg` e arraste **Pet Desktop** para a pasta **Aplicativos**.
+3. Na primeira vez, o macOS avisa que o app não é de um desenvolvedor identificado (ele não é assinado pela Apple). Vá em **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Mesmo Assim** (em versões mais antigas do macOS, basta **botão direito → Abrir**).
+
+O pet não aparece no Dock: o menu fica no ícone da **barra de menus**, lá em cima, perto do relógio.
+
+**Permissão para o pet guardião:** no primeiro foco, o macOS pede para ligar o Pet Desktop em **Ajustes do Sistema → Privacidade e Segurança → Acessibilidade**. É o que deixa o pet ver o título da janela ativa e fechar a aba. Sem ela, foco, lembretes e sons funcionam; só o guardião não age. Depois de instalar uma versão nova, pode ser preciso remover o Pet Desktop dessa lista e permitir de novo.
+
+> Requer **macOS 12 ou mais novo**. O app é para Intel; em Mac com Apple Silicon (M1, M2...) ele roda pelo Rosetta 2, que o macOS oferece instalar na primeira vez.
 
 ## Como usar
 
-Tudo fica no menu: clique com o **botão direito no pet** ou no **ícone da bandeja**, ao lado do relógio.
+Tudo fica no menu: clique com o **botão direito no pet** ou no **ícone da bandeja**, ao lado do relógio (no Mac, na barra de menus).
 
 <p align="center">
   <img src="docs/midia/menu.png" alt="Menu do pet: Trocar pet > Cachorro > Salsichinha > cores" width="600">
@@ -69,7 +79,7 @@ Tudo fica no menu: clique com o **botão direito no pet** ou no **ícone da band
 | **Brincar juntos** | O pet chama o vizinho mais perto para brincar agora. |
 | **Remover este pet** | Tira o pet da tela (sempre fica pelo menos um). |
 | **Ignorar cliques** | O mouse passa "através" do pet (bom para não atrapalhar o trabalho). |
-| **Iniciar com o Windows** | Abre o pet sozinho quando você liga o computador. |
+| **Iniciar com o Windows / com o Mac** | Abre o pet sozinho quando você liga o computador (no Mac, cria um LaunchAgent em `~/Library/LaunchAgents`). |
 | **Verificar atualização** | Confere se saiu versão nova no GitHub e oferece abrir a página de download. |
 
 Com mais de um pet, o menu mostra no topo o nome do pet a que ele se refere: é o último em que você clicou com o botão direito. Velocidade, pausa, ocultar e ignorar cliques valem para todos.
@@ -90,6 +100,8 @@ Em **Foco ▸ Começar**, o pet fica quietinho e mostra o tempo que falta. O pad
 - **Privacidade:** o nome do programa e o título da janela ativa são lidos só durante o foco. Não são gravados nem enviados; o resumo guarda apenas contagens, no seu PC.
 
 **Lembretes:** o de água já vem ligado, a cada 60 min. Na hora, o pet faz um som e mostra o balão com **Feito** e **Adiar 10 min**. Durante o foco, os comuns esperam a pausa; os marcados como importantes avisam na hora. Com um programa em tela cheia, sai só uma notificação sem som, e o balão aparece quando você sair dela.
+
+No **Mac**, com um app em tela cheia os pets não aparecem, mas o aviso do guardião aparece por cima dele.
 
 ### Interações com o mouse
 
@@ -149,6 +161,18 @@ Ou, de uma vez (cria a `.venv`, instala as dependências e abre em modo de desen
 
 O **modo dev** (`python -m pet_desktop --dev`) mostra logs detalhados (em `logs/dev.log`), uma camada visual de depuração (linha do chão, área clicável, estado da animação) e liga o atalho **Ctrl+Alt+Q** para fechar. Roteiro de teste manual: [docs/TESTE-DEV.md](docs/TESTE-DEV.md).
 
+No **macOS** (Python 3.11 ou mais novo):
+
+```bash
+git clone https://github.com/daniellanunes/petdesktop.git
+cd petdesktop
+./scripts/run_dev.sh          # cria a .venv, instala e abre em modo dev
+# ou, sem modo dev:
+PYTHONPATH=src .venv/bin/python -m pet_desktop
+```
+
+No Mac o atalho **Ctrl+Alt+Q** não existe (um atalho global pediria permissão de Acessibilidade): para fechar, use **Sair** no menu.
+
 ### Testes
 
 ```powershell
@@ -164,7 +188,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Versao 
 
 O resultado fica em `dist\pet-desktop\pet-desktop.exe`, e o zip do release em `dist\pet-desktop-v1.3.1-windows.zip` (PyInstaller `--onedir`, que abre mais rápido e gera menos alarme falso de antivírus que `--onefile`).
 
-O número passado em `-Versao` precisa ser igual ao `VERSAO` de `src/pet_desktop/atualizacao.py`: é com ele que o app compara as versões em "Verificar atualização".
+### Gerando o app para Mac
+
+```bash
+./scripts/build_macos.sh 1.3.1
+```
+
+O resultado fica em `dist/Pet Desktop.app`, com o instalador em `dist/pet-desktop-v1.3.1-macos.dmg` e o zip em `dist/pet-desktop-v1.3.1-macos.zip`. O script marca o app como `LSUIElement` (sem ícone no Dock) e o assina ad-hoc. O app gerado roda na arquitetura do Python usado no build (Intel ou Apple Silicon).
+
+O número passado em `-Versao` (ou para `build_macos.sh`) precisa ser igual ao `VERSAO` de `src/pet_desktop/atualizacao.py`: é com ele que o app compara as versões em "Verificar atualização".
 
 ## Criando e editando pets
 
@@ -185,6 +217,7 @@ Cada pet é uma pasta em `assets/<id>/` com a folha de sprites (`<id>.png`) e um
 
 - **Python 3.12 + PySide6 (Qt)**: janela transparente por pixel, sempre no topo, sem foco e fora da barra de tarefas.
 - **Win32 via `ctypes`**: monitores, DPI por monitor, posição da barra de tarefas e detecção de tela cheia.
+- **macOS**: monitores e Dock pelo `QScreen` do Qt (a área útil já desconta a barra de menus e o Dock); nível da janela, Spaces e "ignorar cliques" via runtime do Objective-C com `ctypes` (`macos.py`), sem PyObjC. Apps em tela cheia ganham um Space próprio, onde o pet não aparece.
 - **O chão** é a borda de cima da área útil de cada monitor (`rcWork`). Se a barra estiver na lateral ou oculta, o pet anda na borda de baixo da tela.
 - **Tudo em pixels físicos** (Per-Monitor DPI v2): o pixel art fica nítido em qualquer escala.
 - A lógica (comportamento, física, brincadeiras) é Python puro e tem testes automatizados. Detalhes em [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
@@ -212,12 +245,16 @@ src/pet_desktop/
   atualizacao.py      versão do app e verificação de atualização no GitHub
   janela_brinquedo.py desenha o brinquedo
   janela_mao.py       "mão" que segura o brinquedo e pega o clique de arremesso
+  janela_ativa_mac.py o mesmo no macOS (API de Acessibilidade)
+  macos.py            integração com o Cocoa (nível, Spaces, Dock, LaunchAgent)
+  plataforma.py       fontes e instância única por sistema
   poderes.py          simulação de partículas e golpes assinatura (18 estilos)
   janela_poder.py     desenha os efeitos visuais dos poderes na tela
 ```
 
 ## Limitações conhecidas
 
-- Só funciona no **Windows** (10 e 11).
+- Funciona no **Windows** (10 e 11) e no **macOS** (12+).
+- No **Mac**, o pet anda na altura do topo do Dock pela largura toda da tela (o Dock costuma ser mais estreito que ela). Com o Dock na lateral ou oculto, ele anda na borda de baixo da tela.
 - Com a barra de tarefas em **ocultar automaticamente**, o pet anda na borda de baixo da tela.
 - O executável não é assinado digitalmente, por isso aparece o aviso do SmartScreen na primeira vez.

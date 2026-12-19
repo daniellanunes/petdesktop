@@ -28,6 +28,11 @@ __all__ = [
 NAVEGADORES = frozenset({
     "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "opera_gx.exe",
     "vivaldi.exe", "arc.exe", "zen.exe", "chromium.exe", "librewolf.exe",
+    # macOS: identificador do app
+    "com.apple.safari", "com.google.chrome", "com.microsoft.edgemac", "org.mozilla.firefox",
+    "com.brave.browser", "com.operasoftware.opera", "com.operasoftware.operagx", "com.vivaldi.vivaldi",
+    "company.thebrowser.browser", "company.thebrowser.dia", "app.zen-browser.zen", "org.chromium.chromium",
+    "io.gitlab.librewolf-community",
 })
 _HOSPEDEIRO_DE_APPS = "applicationframehost.exe"  # apps da Microsoft Store
 
@@ -35,7 +40,7 @@ _HOSPEDEIRO_DE_APPS = "applicationframehost.exe"  # apps da Microsoft Store
 @dataclass(frozen=True)
 class JanelaInfo:
     hwnd: int
-    processo: str  # "chrome.exe", em minúsculas
+    processo: str  # em minúsculas: "chrome.exe"; no Mac, "com.google.chrome" ou o nome do app
     titulo: str
     esquerda: int = 0
     topo: int = 0
@@ -111,6 +116,8 @@ def _normalizar(texto: str) -> str:
 def _limpar_titulo(titulo: str) -> str:
     """Tira o nome do navegador, o "e mais 3 páginas" do Edge e o contador "(2)"."""
     t = _normalizar(titulo)
+    # no Mac, o navegador pode pôr o nome do perfil depois do próprio nome
+    t = re.sub(r" - (google chrome|microsoft edge|brave( browser)?|chromium|vivaldi) - [^-|]+$", r" - \1", t)
     t = re.sub(r" - (google chrome|mozilla firefox.*|brave|opera( gx)?|vivaldi|chromium|librewolf)$", "", t)
     if t.endswith(" - microsoft edge"):
         t = t[: -len(" - microsoft edge")]

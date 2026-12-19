@@ -12,6 +12,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
+from pet_desktop import macos
 from pet_desktop.poderes import EfeitoPoder, Particula, RaioSegmento
 
 __all__ = ["JanelaPoder"]
@@ -33,6 +34,7 @@ class JanelaPoder(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._efeito: EfeitoPoder | None = None
         self._origem = QPointF(0.0, 0.0)
@@ -58,6 +60,7 @@ class JanelaPoder(QWidget):
             self.move(ix0, iy0)
         if not self.isVisible():
             self.show()
+            macos.configurar_janela(self, atravessavel=True)  # acima do Dock, em todas as mesas
         self.update()
 
     def esconder(self) -> None:

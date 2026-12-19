@@ -36,6 +36,8 @@ class JanelasFalsas:
         self.fechadas: list[JanelaInfo] = []
         self.na_frente: list[int] = []
         self.aceita = True
+        self.tem_permissao = True
+        self.pedidos = 0
 
     def ativa(self):
         return self.atual
@@ -45,6 +47,12 @@ class JanelasFalsas:
             return False
         self.fechadas.append(janela)
         return True
+
+    def permitido(self):
+        return self.tem_permissao
+
+    def pedir_permissao(self):
+        self.pedidos += 1
 
     def trazer_para_frente(self, hwnd):
         self.na_frente.append(hwnd)
@@ -276,3 +284,31 @@ def test_configuracao_salva_estragada_nao_derruba(cena):
     d.update(foco="{", lembretes='[1, {"texto": ""}]', distracoes="null", som_volume="alto")
     assert cena.a.config_foco_salva() == ConfigFoco()
     assert cena.a._ler_lembretes() == [] and cena.a._ler_volume() == 70
+
+
+def test_sem_permissao_pede_uma_vez_e_o_foco_segue(cena):
+    from pet_desktop.janela_config import JanelaConfig
+
+    cena.janelas.tem_permissao = False
+    cena.a.iniciar_foco()
+    cena.a.encerrar_foco()
+    cena.a.iniciar_foco()
+    assert cena.janelas.pedidos == 1 and cena.a.focando
+    JanelaConfig(cena.a).deleteLater()
+
+
+@pytest.mark.parametrize(("processo", "titulo", "esperado"), [
+    ("com.apple.safari", "Instagram", "instagram"),
+    ("com.apple.safari", "Pessoal — Instagram", "instagram"),
+    ("com.google.chrome", "Instagram - Google Chrome - Levi", "instagram"),
+    ("com.google.chrome", "instagram - Search - Google Chrome - Levi", None),
+    ("com.google.chrome", "Campanha Instagram - Google Docs - Google Chrome", None),
+    ("org.mozilla.firefox", "(3) YouTube", "youtube"),
+    ("tiktok", "Para você", "tiktok"),
+    ("finder", "Instagram", None),
+])
+def test_reconhece_no_mac(processo, titulo, esperado):
+    from pet_desktop.distracoes import distracoes_padrao, identificar
+
+    achada = identificar(JanelaInfo(1, processo, titulo), distracoes_padrao())
+    assert (achada and achada.id) == esperado

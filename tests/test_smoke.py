@@ -40,7 +40,9 @@ pytest.importorskip("pytestqt")
 from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="pet_desktop depende de Win32")
+pytestmark = pytest.mark.skipif(
+    sys.platform not in ("win32", "darwin"), reason="pet_desktop roda só no Windows e no macOS"
+)
 
 TEMPO_INSPECAO_MS = 1000
 TEMPO_LIMITE_MS = 3000

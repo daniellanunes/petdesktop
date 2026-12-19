@@ -1,6 +1,6 @@
 """Toca os sons do app (assets/sons/*.wav) sem travar o pet.
 
-Usa ``winsound``, que já vem com o Python. Ele não tem controle de volume, então uma
+Usa ``winsound`` (já vem com o Python) no Windows e o ``afplay`` do sistema no Mac. O primeiro não tem controle de volume, então uma
 cópia do som com o volume escolhido é feita na pasta temporária na primeira vez.
 """
 
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import array
 import logging
+import subprocess
 import sys
 import tempfile
 import time
@@ -48,6 +49,7 @@ class Sons:
         self._pasta = Path(pasta)
         self._prontos: dict[tuple[str, int], Path] = {}
         self._temporaria: tempfile.TemporaryDirectory[str] | None = None
+        self._afplay: subprocess.Popen[bytes] | None = None
         self.volume = volume
         self.mudo = mudo
         self.ambiente = ambiente  # sons que os pets fazem por conta própria (poderes, cliques)
@@ -75,27 +77,43 @@ class Sons:
 
     def _tocar(self, nome: str) -> bool:
         volume = max(0, min(int(self.volume), 100))
-        if self.mudo or volume == 0 or sys.platform != "win32":
+        if self.mudo or volume == 0 or sys.platform not in ("win32", "darwin"):
             return False
-        import winsound
-
         try:
             caminho = self._preparar(nome, volume)
-            winsound.PlaySound(str(caminho), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
-        except (OSError, RuntimeError, EOFError, wave.Error):
+            self._parar()
+            if sys.platform == "darwin":
+                self._afplay = subprocess.Popen(
+                    ["/usr/bin/afplay", str(caminho)],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+            else:
+                import winsound
+
+                winsound.PlaySound(str(caminho), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        except (OSError, RuntimeError, EOFError, wave.Error, subprocess.TimeoutExpired):
             logger.warning("não foi possível tocar o som %r", nome, exc_info=True)
             return False
         return True
 
+    def _parar(self) -> None:
+        if self._afplay is not None:
+            if self._afplay.poll() is None:
+                self._afplay.terminate()
+            self._afplay.wait(timeout=1)
+            self._afplay = None
+
     def encerrar(self) -> None:
         if self._temporaria is None:
             return
-        import winsound
-
         try:
-            winsound.PlaySound(None, 0)  # solta o arquivo antes de apagar
+            if sys.platform == "win32":
+                import winsound
+
+                winsound.PlaySound(None, 0)  # solta o arquivo antes de apagar
+            self._parar()
             self._temporaria.cleanup()
-        except (OSError, RuntimeError):
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
             logger.debug("falha ao limpar os sons temporários", exc_info=True)
         self._temporaria = None
         self._prontos.clear()

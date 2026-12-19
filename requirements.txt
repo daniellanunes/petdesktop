@@ -1,4 +1,4 @@
-# pet-desktop — Python 3.12, somente Windows 10/11
+# pet-desktop — Python 3.12+, Windows 10/11 e macOS 12+
 # Instalar: python -m pip install -r requirements.txt
 
 # --- Execução ---

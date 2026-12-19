@@ -1,4 +1,7 @@
-"""Ícone e menu da bandeja do sistema + integração com inicialização do Windows.
+"""Ícone e menu da bandeja do sistema + inicialização automática (Windows e macOS).
+
+No macOS o "ícone da bandeja" é um item da barra de menus, e a inicialização
+automática é um LaunchAgent (ver ``macos.py``).
 
 O pet não possui ícone na barra de tarefas; a bandeja é o ponto principal de
 controle do usuário (ver docs/ARQUITETURA.md §4.6).
@@ -15,6 +18,9 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QPoint, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+
+from pet_desktop import macos
+from pet_desktop.plataforma import FONTE_INTERFACE, NOME_SISTEMA
 
 __all__ = [
     "CHAVE_RUN",
@@ -68,7 +74,9 @@ def comando_inicializacao() -> str:
 
 
 def inicializacao_ativa(nome_valor: str = NOME_VALOR_RUN) -> bool:
-    """Retorna True se o app estiver registrado em HKCU\\...\\Run."""
+    """Retorna True se o app estiver registrado em HKCU\\...\\Run (ou no LaunchAgent, no Mac)."""
+    if macos.NO_MAC:
+        return macos.inicializacao_ativa()
     if sys.platform != "win32":
         return False
     import winreg
@@ -90,7 +98,9 @@ def definir_inicializacao_windows(
     comando: str | None = None,
     nome_valor: str = NOME_VALOR_RUN,
 ) -> bool:
-    """Grava ou remove a entrada do pet em HKCU\\...\\Run. Nunca levanta exceção."""
+    """Grava ou remove a entrada do pet em HKCU\\...\\Run (LaunchAgent no Mac). Nunca levanta exceção."""
+    if macos.NO_MAC:
+        return macos.definir_inicializacao(ativar)
     if sys.platform != "win32":
         return False
     import winreg
@@ -265,16 +275,12 @@ class Bandeja(QObject):
     def atualizar_escala(self, escala_dpi: float) -> None:
         """Ajusta a fonte do menu para compensar QT_ENABLE_HIGHDPI_SCALING=0."""
         fator = max(1.0, float(escala_dpi))
-        fonte = QFont("Segoe UI")
+        fonte = QFont(FONTE_INTERFACE)
         fonte.setPixelSize(round(13 * fator))
-        pendentes = [self._menu]
-        while pendentes:  # inclui submenus aninhados (ex.: Trocar pet ▸ Gato)
-            menu = pendentes.pop()
+        # Inclui submenus aninhados (ex.: Trocar pet ▸ Gato). Nada de QAction.menu(): no
+        # PySide6 6.8 ele apaga o submenu quando a referência da ação some.
+        for menu in (self._menu, *self._menu.findChildren(QMenu)):
             menu.setFont(fonte)
-            for acao in menu.actions():
-                submenu = acao.menu()
-                if submenu is not None:
-                    pendentes.append(submenu)
 
     def abrir_menu_em(self, x: int, y: int) -> None:
         """Abre o menu de contexto na posição global (x, y), ex.: clique direito no pet."""
@@ -467,11 +473,11 @@ class Bandeja(QObject):
         self._acao_atravessavel.toggled.connect(self._ao_alternar_atravessavel)
         self._menu.addAction(self._acao_atravessavel)
 
-        # Iniciar com o Windows (HKCU\...\Run)
-        self._acao_iniciar_windows = QAction("Iniciar com o Windows", self, checkable=True)
+        # Iniciar com o sistema (HKCU\...\Run no Windows; LaunchAgent no macOS)
+        self._acao_iniciar_windows = QAction(f"Iniciar com o {NOME_SISTEMA}", self, checkable=True)
         ativo = inicializacao_ativa()
         self._acao_iniciar_windows.setChecked(ativo)
-        self._acao_iniciar_windows.setEnabled(sys.platform == "win32")
+        self._acao_iniciar_windows.setEnabled(sys.platform in ("win32", "darwin"))
         self._acao_iniciar_windows.triggered.connect(self._ao_alternar_inicializacao)
         self._menu.addAction(self._acao_iniciar_windows)
 
@@ -624,7 +630,7 @@ class Bandeja(QObject):
         if not ok:
             self.notificar(
                 "Pet Desktop",
-                "Não foi possível atualizar a inicialização automática do Windows.",
+                f"Não foi possível atualizar a inicialização automática do {NOME_SISTEMA}.",
             )
         self.iniciar_com_windows_alternado.emit(estado_real)
 
