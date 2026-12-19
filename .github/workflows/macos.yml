@@ -36,7 +36,7 @@ jobs:
         timeout-minutes: 14
         run: |
           falhou=0
-          for caso in chrome chrome-cheia semfechar safari firefox; do
+          for caso in config chrome chrome-cheia semfechar safari firefox; do
             echo "::group::$caso"
             .venv/bin/python -u tools/teste_guardiao_mac.py "$caso" fotos || { echo "::error::$caso falhou"; falhou=1; }
             killall -9 "Google Chrome" Safari firefox TextEdit 2>/dev/null || true

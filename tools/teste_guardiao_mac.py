@@ -3,7 +3,7 @@
 Abre páginas de teste chamadas "Instagram" no navegador e confere se só essa aba é
 fechada. Rode só em uma máquina de teste: ele age na janela que estiver na frente.
 
-    python tools/teste_guardiao_mac.py chrome|chrome-cheia|safari|firefox|semfechar pasta_das_fotos
+    python tools/teste_guardiao_mac.py config|chrome|chrome-cheia|safari|firefox|semfechar pasta_das_fotos
 """
 
 from __future__ import annotations
@@ -106,6 +106,19 @@ print("som tocou:", a.sons.tocar("miado"))
 esperar(1)
 print("afplay terminou com:", a.sons._afplay and a.sons._afplay.poll())
 
+if CASO == "config":
+    a.abrir_config()
+    for i, aba in enumerate(("foco", "lembretes", "distracoes", "sons", "hoje")):
+        a._config.abas.setCurrentIndex(i)
+        esperar(1)
+        foto(aba)
+    if a._config.isHidden() or app.activeWindow() is not a._config:
+        falhar("a janela de configuração não recebeu o teclado")
+    print("OK")
+    os._exit(0)
+
+FIREFOX = ["/Applications/Firefox.app/Contents/MacOS/firefox", "--profile", str(pasta / "firefox")]
+(pasta / "firefox").mkdir()
 (pasta / "relatorio.txt").write_text("trabalho", encoding="utf-8")
 subprocess.run(["open", "-a", "TextEdit", str(pasta / "relatorio.txt")], check=True)
 if not esperar(20, lambda: (j := a.janelas.ativa()) is not None and j.processo == "textedit"):
@@ -126,7 +139,7 @@ if CASO.startswith("chrome"):
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     nome_app = "Google Chrome"
 elif CASO == "firefox":
-    subprocess.Popen(["open", "-a", "Firefox", trabalho])
+    subprocess.Popen([*FIREFOX, trabalho], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     nome_app = "Firefox"
 else:
     subprocess.run(["open", "-a", "Safari", trabalho], check=True)
@@ -134,6 +147,7 @@ else:
 if not esperar(120, lambda: (j := a.janelas.ativa()) is not None and "Planilha" in j.titulo):
     falhar(f"navegador não abriu: {a.janelas.ativa()}")
 esperar(4)
+id_navegador = a.janelas.ativa().hwnd
 print("navegador:", a.janelas.ativa())
 if CASO == "chrome-cheia":
     print("em tela cheia:", a.em_tela_cheia)
@@ -142,7 +156,10 @@ if CASO == "chrome-cheia":
 
 if CASO == "semfechar":
     a.guardiao.fechar = False
-subprocess.run(["open", "-a", nome_app, insta], check=True)
+if CASO == "firefox":
+    subprocess.Popen([*FIREFOX, "-new-tab", insta], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+else:
+    subprocess.run(["open", "-a", nome_app, insta], check=True)
 if not esperar(20, lambda: a._tipo_aviso == "guardiao"):
     falhar(f"o guardião não reagiu: {a.janelas.ativa()}")
 print("percebeu:", a.janelas.ativa())
@@ -169,7 +186,10 @@ print("depois de fechar, na frente:", j)
 if j is None or j.processo != "textedit":
     falhar("não voltou para o programa de trabalho")
 a.encerrar_foco()
-subprocess.run(["open", "-a", nome_app], check=True)
+if CASO == "firefox":  # "open" esbarraria na pergunta de primeira abertura do macOS
+    a.janelas.trazer_para_frente(id_navegador)
+else:
+    subprocess.run(["open", "-a", nome_app], check=True)
 esperar(3)
 j = a.janelas.ativa()
 print("sobrou no navegador:", j)

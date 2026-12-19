@@ -62,7 +62,8 @@ class JanelaMao(QWidget):
             self.show()
             # macOS: um nível acima do pet e do brinquedo, para a mão sempre ganhar o clique.
             macos.configurar_janela(self, atravessavel=False, nivel=macos.NIVEL_STATUS + 1)
-        self.raise_()  # o pet e o brinquedo também ficam no topo; a mão tem que ganhar
+        if not macos.trazer_para_frente(self):  # no macOS, o raise_ do Qt ativaria o app inteiro
+            self.raise_()  # o pet e o brinquedo também ficam no topo; a mão tem que ganhar
 
     def esconder(self) -> None:
         self._apertado = False
