@@ -276,14 +276,10 @@ class Bandeja(QObject):
         fator = max(1.0, float(escala_dpi))
         fonte = QFont(FONTE_INTERFACE)
         fonte.setPixelSize(round(13 * fator))
-        pendentes = [self._menu]
-        while pendentes:  # inclui submenus aninhados (ex.: Trocar pet ▸ Gato)
-            menu = pendentes.pop()
+        # Inclui submenus aninhados (ex.: Trocar pet ▸ Gato). Nada de QAction.menu(): no
+        # PySide6 6.8 ele apaga o submenu quando a referência da ação some.
+        for menu in (self._menu, *self._menu.findChildren(QMenu)):
             menu.setFont(fonte)
-            for acao in menu.actions():
-                submenu = acao.menu()
-                if submenu is not None:
-                    pendentes.append(submenu)
 
     def abrir_menu_em(self, x: int, y: int) -> None:
         """Abre o menu de contexto na posição global (x, y), ex.: clique direito no pet."""

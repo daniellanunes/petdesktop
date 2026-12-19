@@ -32,6 +32,7 @@ jobs:
           DB="/Library/Application Support/com.apple.TCC/TCC.db"
           sudo sqlite3 "$DB" "select client, auth_value from access where service='kTCCServiceAccessibility'" || true
       - name: Guardião de verdade
+        if: always()
         run: |
           falhou=0
           for caso in chrome chrome-cheia semfechar safari firefox; do
@@ -50,6 +51,7 @@ jobs:
       - name: Conferir o app
         if: always()
         run: |
+          mkdir -p fotos
           hdiutil attach -quiet -mountpoint /tmp/dmg dist/*-macos.dmg
           ls /tmp/dmg
           cp -R "/tmp/dmg/Pet Desktop.app" /tmp/ && hdiutil detach -quiet /tmp/dmg
