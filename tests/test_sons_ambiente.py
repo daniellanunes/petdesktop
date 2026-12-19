@@ -17,7 +17,7 @@ ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
 @pytest.fixture()
 def sons(monkeypatch):
-    s = Sons(ASSETS / "sons")
+    s = Sons(ASSETS / "sons", ambiente=True)
     s.tocados = []
     s.agora = 100.0
     monkeypatch.setattr(s, "_tocar", lambda nome: s.tocados.append(nome) or True)
@@ -35,7 +35,8 @@ def test_som_de_pet_espera_o_aviso_terminar(sons):
     assert sons.tocados == ["sininho_pausa", "pato", "miado"]
 
 
-def test_desligar_sons_dos_pets_mantem_os_avisos(sons):
+def test_por_padrao_o_pet_so_faz_som_nos_avisos(sons):
+    assert Sons(ASSETS / "sons").ambiente is False
     sons.ambiente = False
     assert not sons.tocar_ambiente("pato")
     assert sons.tocar("miado")
@@ -45,12 +46,20 @@ def test_opcao_aparece_na_janela_e_fica_salva(cena):  # noqa: F811
     from pet_desktop.janela_config import JanelaConfig
 
     janela = JanelaConfig(cena.a)
-    assert janela.sons_dos_pets.isChecked()
-    janela.sons_dos_pets.setChecked(False)
+    assert not janela.sons_dos_pets.isChecked()
+    janela.sons_dos_pets.setChecked(True)
     janela.accept()
-    assert cena.a.sons.ambiente is False
-    assert cena.app.settings.value("som_pets") is False
+    assert cena.a.sons.ambiente is True
+    assert cena.app.settings.value("som_pets_sempre") is True
     janela.deleteLater()
+
+
+def test_pet_com_som_proprio_avisa_com_ele_no_foco_e_no_lembrete(cena):  # noqa: F811
+    pet = cena.app.selecionado
+    pet.definicao = replace(pet.definicao, som="raposa")
+    cena.a.iniciar_foco(25, 5)
+    cena.a._tocar_voz()
+    assert cena.sons == ["raposa", "raposa"]
 
 
 def test_usar_poder_no_ar_nao_congela_a_queda(cena):  # noqa: F811

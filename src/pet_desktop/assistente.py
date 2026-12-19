@@ -61,7 +61,7 @@ class Assistente(QObject):
             app.pasta_assets / "sons",
             volume=self._ler_volume(),
             mudo=app._ler_bool_salvo("som_mudo", False),
-            ambiente=app._ler_bool_salvo("som_pets", True),
+            ambiente=app._ler_bool_salvo("som_pets_sempre", False),
         )
         self.janelas = janelas or SistemaJanelas()
 
@@ -157,7 +157,8 @@ class Assistente(QObject):
     def _avisar_rapido(self, som: str, notificacao: str, reacao: str) -> None:
         """Som + balãozinho do pet; com os pets fora da tela, uma notificação."""
         if not self.app._em_tela_cheia:
-            self.sons.tocar(som)
+            # quem tem som próprio avisa com ele; os outros usam o sininho
+            self.sons.tocar(self.app.selecionado.definicao.som or som)
         if self._pets_na_tela():
             self.app.selecionado.janela.mostrar_reacao(reacao, 2500)
         else:
@@ -451,7 +452,7 @@ class Assistente(QObject):
         fechar: bool,
         volume: int,
         mudo: bool,
-        sons_dos_pets: bool = True,
+        sons_dos_pets: bool = False,
     ) -> None:
         """Grava e passa a usar. Um foco em andamento mantém a etapa atual."""
         agora = datetime.now()
@@ -479,7 +480,7 @@ class Assistente(QObject):
         s.setValue("guardiao_fechar", fechar)
         s.setValue("som_volume", volume)
         s.setValue("som_mudo", mudo)
-        s.setValue("som_pets", sons_dos_pets)
+        s.setValue("som_pets_sempre", sons_dos_pets)
         self._sincronizar()
 
     def config_foco_salva(self) -> ConfigFoco:
