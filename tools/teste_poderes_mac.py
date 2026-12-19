@@ -90,8 +90,11 @@ for estilo in EstiloPoder:
         conferir(bool(objc.enviar(ns, "ignoresMouseEvents", restype=ctypes.c_bool)), "clique atravessa o poder")
         conferir(not ativo(), "o poder não pega o teclado")
         subprocess.run(["screencapture", "-x", str(FOTOS / "poder.png")], check=False, timeout=15)
-    esperar(1.4)
-    conferir(not janela.isVisible(), f"{estilo.value}: some no fim")
+    pet._prox_poder_auto = 999.0  # sem poder espontâneo no meio da conferência
+    inicio = time.time()
+    while janela.isVisible() and time.time() - inicio < 6:
+        esperar(0.05)
+    conferir(not janela.isVisible(), f"{estilo.value}: some no fim ({time.time() - inicio:.1f} s)")
 
 sons = aplicacao.assistente.sons
 sons._aviso_ate = 0.0
