@@ -97,6 +97,7 @@ class Ordem:
     duracao_reacao_ms: int = 1300
     pular: tuple[float, float] | None = None  # (vx, vy) em px/s, vy negativo = para cima
     terminou: bool = False
+    usar_poder_em: tuple[float, float] | None = None  # (x, y) alvo em batalha amigável
 
 
 @dataclass

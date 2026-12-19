@@ -1,4 +1,4 @@
-"""Gera os sons do app (latido, miado e sininhos) por síntese, só com a stdlib.
+"""Gera os sons do app (vozes dos bichos e sininhos) por síntese, só com a stdlib.
 
 Uso:
   python tools/gerar_sons.py
@@ -67,6 +67,88 @@ def miado() -> list[float]:
     )
 
 
+def _assobio(duracao: float, tom: Callable[[float], float], *, brilho: float = 0.2, sopro: float = 0.04,
+             semente: int = 1) -> list[float]:
+    """Som agudo e limpo (aves e roedores): fundamental, um pouco do 2º harmônico e sopro."""
+    rng, fase, saida = random.Random(semente), 0.0, []
+    for i in range(int(duracao * TAXA)):
+        t = i / TAXA
+        fase += 2 * math.pi * tom(t / duracao) / TAXA
+        valor = math.sin(fase) + brilho * math.sin(2 * fase) + sopro * rng.uniform(-1, 1)
+        saida.append(valor * _envelope(t, duracao, 0.012, duracao * 0.45))
+    return saida
+
+
+def _arco(base: float, sobe: float) -> Callable[[float], float]:
+    return lambda p: base + sobe * math.sin(math.pi * p)
+
+
+def coelho() -> list[float]:  # fungadinhas
+    def uma(semente: int) -> list[float]:
+        rng, ant, saida = random.Random(semente), 0.0, []
+        for i in range(int(0.07 * TAXA)):
+            ruido = rng.uniform(-1, 1)
+            saida.append((ruido - 0.7 * ant) * _envelope(i / TAXA, 0.07, 0.02, 0.045))
+            ant = ruido
+        return saida
+    return uma(1) + _silencio(0.07) + uma(2) + _silencio(0.05) + uma(3)
+
+
+def hamster() -> list[float]:
+    return _assobio(0.07, _arco(2300, 700)) + _silencio(0.05) + _assobio(0.09, _arco(2500, 800), semente=2)
+
+
+def porquinho() -> list[float]:  # "cuí, cuí": sobe no fim
+    um = _assobio(0.24, lambda p: 900 + 1500 * p**2, brilho=0.5)
+    return um + _silencio(0.07) + um
+
+
+def capivara() -> list[float]:  # estalinhos graves e um assobio
+    estalo = _voz(0.05, lambda p: 190 - 50 * p, lambda _p: [(500, 250, 1.0), (1200, 300, 0.4)],
+                  ataque=0.004, queda=0.03, sopro=0.3)
+    return (estalo + _silencio(0.06)) * 3 + _assobio(0.22, _arco(1100, 350), brilho=0.3)
+
+
+def pato() -> list[float]:
+    def um(tom: float, semente: int) -> list[float]:
+        return _voz(0.2, lambda p: tom * (1.1 - 0.3 * p), lambda _p: [(1150, 260, 1.0), (2300, 380, 0.7), (3300, 400, 0.3)],
+                    ataque=0.01, queda=0.07, sopro=0.25, semente=semente)
+    return um(230, 1) + _silencio(0.08) + um(215, 2)
+
+
+def patinho() -> list[float]:
+    um = _assobio(0.1, lambda p: 3100 - 900 * abs(p - 0.35), brilho=0.15)
+    return um + _silencio(0.07) + um + _silencio(0.05) + um
+
+
+def papagaio() -> list[float]:  # dois "crós" e um assobio
+    cro = _voz(0.16, lambda p: 420 + 160 * math.sin(math.pi * p) + 35 * math.sin(p * 60),
+               lambda p: [(1300 + 500 * p, 350, 1.0), (2800, 450, 0.6)], ataque=0.015, queda=0.06, sopro=0.4)
+    return cro + _silencio(0.06) + cro + _silencio(0.06) + _assobio(0.2, lambda p: 1500 + 900 * p)
+
+
+def arara() -> list[float]:
+    return _voz(0.5, lambda p: 520 + 130 * math.sin(math.pi * p) + 45 * math.sin(p * 130),
+                lambda p: [(1500 + 300 * math.sin(math.pi * p), 400, 1.0), (3000, 600, 0.8)],
+                ataque=0.03, queda=0.15, sopro=0.6)
+
+
+def calopsita() -> list[float]:  # "fiu-fiu"
+    return _assobio(0.2, lambda p: 1700 + 1100 * p) + _silencio(0.06) + _assobio(0.3, lambda p: 2500 - 1000 * p)
+
+
+def jabuti() -> list[float]:
+    return _voz(0.45, lambda p: 150 - 35 * p, lambda p: [(380 + 120 * p, 180, 1.0), (900, 250, 0.3)],
+                ataque=0.08, queda=0.2, sopro=0.25)
+
+
+def raposa() -> list[float]:
+    def um(tom: float, semente: int) -> list[float]:
+        return _voz(0.12, lambda p: tom + 380 * math.sin(math.pi * p), lambda _p: [(1300, 400, 1.0), (2700, 500, 0.5)],
+                    ataque=0.008, queda=0.06, sopro=0.3, semente=semente)
+    return um(620, 1) + _silencio(0.07) + um(680, 2) + _silencio(0.07) + um(640, 3)
+
+
 def _sino(notas: list[tuple[float, float]], duracao: float) -> list[float]:
     """Notas (início em s, frequência) com parciais de sininho."""
     saida = [0.0] * int(duracao * TAXA)
@@ -94,6 +176,17 @@ def sininho_foco() -> list[float]:  # descendo: de volta ao foco
 SONS = {
     "latido": latido,
     "miado": miado,
+    "coelho": coelho,
+    "hamster": hamster,
+    "porquinho": porquinho,
+    "capivara": capivara,
+    "pato": pato,
+    "patinho": patinho,
+    "papagaio": papagaio,
+    "arara": arara,
+    "calopsita": calopsita,
+    "jabuti": jabuti,
+    "raposa": raposa,
     "sininho_pausa": sininho_pausa,
     "sininho_foco": sininho_foco,
 }

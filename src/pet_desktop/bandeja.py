@@ -184,6 +184,8 @@ class Bandeja(QObject):
     config_pedida = Signal()  # janela de foco, lembretes, distrações e sons
     brincadeira_escolhida = Signal(str)
     parar_brincadeira = Signal()
+    usar_poder = Signal()
+    pokedex_pedida = Signal()
     monitor_escolhido = Signal(str)
     depuracao_alternada = Signal(bool)
     reiniciar_posicao = Signal()
@@ -332,6 +334,21 @@ class Bandeja(QObject):
         if self._acao_parar_brincadeira is not None:
             self._acao_parar_brincadeira.setEnabled(bool(brincando))
 
+    def definir_poder(self, rotulo: str | None) -> None:
+        """Mostra ou esconde o botão "Usar poder" conforme o pet selecionado."""
+        if rotulo:
+            self._acao_usar_poder.setText(f"Usar poder: {rotulo}")
+            self._acao_usar_poder.setVisible(True)
+        else:
+            self._acao_usar_poder.setVisible(False)
+
+    def definir_tem_pokedex(self, total_pokemons: int) -> None:
+        """Exibe o atalho da Pokédex quando houver Pokémon instalados."""
+        tem = total_pokemons > 0
+        self._acao_pokedex.setVisible(tem)
+        if tem:
+            self._acao_pokedex.setText(f"Pokédex ({total_pokemons} Pokémon)…")
+
     def definir_pet_atual(self, pet_id: str) -> None:
         """Marca o pet atual no submenu Trocar pet."""
         acao = self._acoes_pets.get(pet_id)
@@ -392,6 +409,11 @@ class Bandeja(QObject):
         self._menu.addAction("Configurar foco e lembretes…").triggered.connect(self.config_pedida.emit)
         self._menu.addSeparator()
 
+        # Usar poder (visível só para pets com poder, ex.: Pokémon)
+        self._acao_usar_poder = self._menu.addAction("Usar poder")
+        self._acao_usar_poder.setVisible(False)
+        self._acao_usar_poder.triggered.connect(self.usar_poder.emit)
+
         # Brincar (itens dependem da espécie do pet; ver definir_brincadeiras)
         self._menu_brincar = self._menu.addMenu("Brincar")
         self._acao_parar_brincadeira: QAction | None = None
@@ -439,6 +461,9 @@ class Bandeja(QObject):
             self._acoes_adicionar = self._montar_arvore_pets(
                 self._menu_adicionar, pets, self.pet_adicionado.emit, None
             )
+        self._acao_pokedex = self._menu.addAction("Pokédex…")
+        self._acao_pokedex.setVisible(False)
+        self._acao_pokedex.triggered.connect(self.pokedex_pedida.emit)
         self._acao_brincar_juntos = self._menu.addAction("Brincar juntos")
         self._acao_brincar_juntos.triggered.connect(self.brincar_juntos.emit)
         self._acao_remover_pet = self._menu.addAction("Remover este pet")

@@ -1,0 +1,154 @@
+{
+  "versao": 1,
+  "id": "pokemon_043_oddish",
+  "nome": "Oddish",
+  "especie": "Pokémon",
+  "raca": "Planta",
+  "cor": "#043 Oddish",
+  "ordem": 43,
+  "numero": 43,
+  "tipos": [
+    "Planta",
+    "Venenoso"
+  ],
+  "voz": "oddish",
+  "som": "pokemon/043",
+  "poder": {
+    "nome": "Absorver",
+    "tipo": "Planta",
+    "estilo": "folhas"
+  },
+  "folha": "pokemon_043_oddish.png",
+  "quadro": {
+    "largura": 32,
+    "altura": 32
+  },
+  "direcao_arte": "direita",
+  "margem_pe": 2,
+  "zoom_base": 3,
+  "velocidade": 22,
+  "animacoes": {
+    "parado": {
+      "linha": 0,
+      "quadros": 4,
+      "fps": 4.0,
+      "loop": true
+    },
+    "andando": {
+      "linha": 1,
+      "quadros": 6,
+      "fps": 8.0,
+      "loop": true
+    },
+    "sentado": {
+      "linha": 2,
+      "quadros": 3,
+      "fps": 2.5,
+      "loop": true
+    },
+    "dormindo": {
+      "linha": 3,
+      "quadros": 2,
+      "fps": 1.8,
+      "loop": true
+    },
+    "caindo": {
+      "linha": 4,
+      "quadros": 2,
+      "fps": 5.0,
+      "loop": true
+    },
+    "arrastado": {
+      "linha": 5,
+      "quadros": 2,
+      "fps": 4.0,
+      "loop": true
+    },
+    "carinho": {
+      "linha": 6,
+      "quadros": 3,
+      "fps": 3.5,
+      "loop": true
+    },
+    "correndo": {
+      "linha": 7,
+      "quadros": 6,
+      "fps": 12.0,
+      "loop": true
+    },
+    "brincando": {
+      "linha": 8,
+      "quadros": 4,
+      "fps": 6.0,
+      "loop": true
+    },
+    "pulando": {
+      "linha": 9,
+      "quadros": 3,
+      "fps": 6.5,
+      "loop": false
+    },
+    "atacando": {
+      "linha": 10,
+      "quadros": 5,
+      "fps": 9.0,
+      "loop": true
+    }
+  },
+  "comportamento": {
+    "parado": {
+      "duracao": [
+        1.5,
+        4.0
+      ],
+      "proximos": {
+        "andando": 5,
+        "sentado": 3,
+        "correndo": 1
+      }
+    },
+    "andando": {
+      "duracao": [
+        3.0,
+        9.0
+      ],
+      "proximos": {
+        "parado": 4,
+        "sentado": 2,
+        "andando": 3,
+        "correndo": 1
+      }
+    },
+    "correndo": {
+      "duracao": [
+        1.5,
+        3.5
+      ],
+      "proximos": {
+        "parado": 3,
+        "andando": 2
+      }
+    },
+    "sentado": {
+      "duracao": [
+        4.0,
+        11.0
+      ],
+      "proximos": {
+        "parado": 3,
+        "andando": 2,
+        "dormindo": 2
+      }
+    },
+    "dormindo": {
+      "duracao": [
+        18.0,
+        45.0
+      ],
+      "proximos": {
+        "sentado": 2,
+        "parado": 1
+      }
+    }
+  }
+}

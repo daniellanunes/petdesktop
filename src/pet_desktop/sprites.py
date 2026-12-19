@@ -39,6 +39,7 @@ from pet_desktop.comportamento import (
     PerfilInvalidoError,
     indice_quadro as _calcular_indice_quadro,
 )
+from pet_desktop.poderes import DefinicaoPoder
 
 if TYPE_CHECKING:
     from PySide6.QtGui import QIcon, QImage, QPixmap
@@ -109,10 +110,14 @@ class DefinicaoPet:
     animacoes: dict[str, Animacao]
     comportamento: dict[str, Any]
     voz: str = "miau"   # som mostrado nos balões de reação (ex.: "miau", "au")
-    especie: str = ""   # agrupa no menu "Trocar pet" (ex.: "Gato", "Cachorro")
-    raca: str = ""      # 2º nível do menu (ex.: "Salsichinha")
-    cor: str = ""       # 3º nível do menu (ex.: "Preto e fogo")
+    especie: str = ""   # agrupa no menu "Trocar pet" (ex.: "Gato", "Cachorro", "Pokémon")
+    raca: str = ""      # 2º nível do menu (ex.: "Salsichinha", ou tipo do Pokémon)
+    cor: str = ""       # 3º nível do menu (ex.: "Preto e fogo", ou nome do Pokémon)
     ordem: int = 0      # posição no menu "Trocar pet" (menor primeiro)
+    som: str = ""       # caminho relativo em assets/sons/ sem .wav (ex.: "pokemon/025")
+    tipos: tuple[str, ...] = ()
+    poder: DefinicaoPoder | None = None
+    numero: int = 0     # número na Pokédex (0 para pets comuns)
 
 
 # ---------------------------------------------------------------------------
@@ -378,6 +383,19 @@ def carregar_definicao(pasta: Path | str) -> DefinicaoPet:
     )
     comportamento = _validar_comportamento(dados.get("comportamento"), animacoes)
 
+    som = str(dados.get("som") or "").strip().replace("\\", "/").strip("/")
+    if ".." in som.split("/"):
+        som = ""
+    tipos_brutos = dados.get("tipos")
+    tipos = tuple(str(t).strip() for t in tipos_brutos if str(t).strip()) if isinstance(tipos_brutos, list) else ()
+    poder_bruto = dados.get("poder")
+    poder: DefinicaoPoder | None = None
+    if isinstance(poder_bruto, Mapping):
+        try:
+            poder = DefinicaoPoder.de_dict(dict(poder_bruto))
+        except ValueError as exc:
+            raise PetInvalidoError(str(exc), campo="poder") from exc
+
     return DefinicaoPet(
         id=pet_id,
         nome=nome,
@@ -395,6 +413,10 @@ def carregar_definicao(pasta: Path | str) -> DefinicaoPet:
         raca=str(dados.get("raca") or "").strip(),
         cor=str(dados.get("cor") or "").strip(),
         ordem=_ordem_do_menu(dados.get("ordem", 0)),
+        som=som,
+        tipos=tipos,
+        poder=poder,
+        numero=max(0, _ordem_do_menu(dados.get("numero", 0))),
     )
 
 

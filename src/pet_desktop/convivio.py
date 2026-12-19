@@ -34,6 +34,7 @@ class TipoConvivio(Enum):
     PEGA_PEGA = "pega_pega"
     LUTINHA = "lutinha"
     SONECA = "soneca"
+    BATALHA = "batalha"
 
 
 @dataclass
@@ -49,6 +50,8 @@ class Participante:
     no_chao: bool = True
     dormindo: bool = False
     monitor: str = ""
+    tem_poder: bool = False
+    y_centro: float = 0.0
 
 
 DURACAO_MAXIMA = 25.0  # s: segurança, nenhum convívio passa disso
@@ -64,12 +67,23 @@ def _sinal(valor: float) -> int:
 
 
 def _som_bravo(p: Participante) -> str:
-    return "fsss!" if p.voz == "miau" else "grr!"
+    return {"miau": "fsss!", "au": "grr!"}.get(p.voz, f"{p.voz}!!")
 
 
 def escolher_tipo(a: Participante, b: Participante, rng: random.Random) -> TipoConvivio:
-    """Brincadeira para dois pets acordados. Gato e cachorro brincam mais de pega-pega."""
-    if a.especie != b.especie:
+    """Brincadeira para dois pets acordados.
+
+    Dois pets com poderes (ex.: Pokémon) preferem uma batalha amigável; gato e
+    cachorro brincam mais de pega-pega.
+    """
+    if a.tem_poder and b.tem_poder:
+        pesos = {
+            TipoConvivio.BATALHA: 5,
+            TipoConvivio.CUMPRIMENTAR: 2,
+            TipoConvivio.PEGA_PEGA: 2,
+            TipoConvivio.LUTINHA: 1,
+        }
+    elif a.especie != b.especie:
         pesos = {TipoConvivio.PEGA_PEGA: 3, TipoConvivio.CUMPRIMENTAR: 2, TipoConvivio.LUTINHA: 1}
     else:
         pesos = {TipoConvivio.PEGA_PEGA: 2, TipoConvivio.CUMPRIMENTAR: 2, TipoConvivio.LUTINHA: 2}
@@ -115,6 +129,10 @@ class Convivio:
         self._duracao_luta = self._rng.uniform(4.0, 6.0)
         self._vez = 0
         self._proximo_pulo = 0.0
+        # batalha amigável (poderes)
+        self._turnos_batalha = self._rng.randint(3, 4)
+        self._turno_atual = 0
+        self._desvio_feito = False
 
         if tipo is TipoConvivio.PEGA_PEGA:
             self.fase = "correr"
@@ -149,6 +167,8 @@ class Convivio:
             return self._pega_pega(a, b)
         if self.tipo is TipoConvivio.LUTINHA:
             return self._lutinha(a, b)
+        if self.tipo is TipoConvivio.BATALHA:
+            return self._batalha(a, b)
         return self._soneca(a, b)
 
     # -- auxiliares ----------------------------------------------------------
@@ -337,6 +357,52 @@ class Convivio:
             return oa, ob
 
         return self._sentar_juntos(a, b, s, 1.4, "♥", "♥")
+
+    # -- batalha amigável (poderes) ------------------------------------------
+
+    def _batalha(self, a: Participante, b: Participante) -> tuple[Ordem, Ordem]:
+        alvo_a, alvo_b, s = self._alvos_lado_a_lado(a, b, 2.5)
+        if self.fase == "aproximar":
+            oa, chegou_a = self._andar_ate(a, alvo_a, s, 1.35)
+            ob, chegou_b = self._andar_ate(b, alvo_b, -s, 1.35)
+            if self._falar_uma_vez("desafio_a", 0.1):
+                oa.reacao = f"{a.voz}!"
+            if self._falar_uma_vez("desafio_b", 0.5):
+                ob.reacao = f"{b.voz}!"
+            if (chegou_a and chegou_b) or self._t_fase >= _APROXIMAR_MAX:
+                self._mudar_fase("batalhar")
+                self._turno_atual = 0
+                self._desvio_feito = False
+            return oa, ob
+
+        if self.fase == "batalhar":
+            atacando = ("atacando", "brincando", "parado")
+            oa = Ordem(direcao=s, animacoes=_PARADO)
+            ob = Ordem(direcao=-s, animacoes=_PARADO)
+
+            atacante_e_a = (self._turno_atual % 2) == 0
+            atacante, defensor = (a, b) if atacante_e_a else (b, a)
+            o_at, o_def = (oa, ob) if atacante_e_a else (ob, oa)
+            olhar_def = -s if atacante_e_a else s
+
+            if self._t_fase < 0.85:
+                o_at.animacoes = atacando
+            if self._falar_uma_vez(f"golpe_{self._turno_atual}", 0.15):
+                o_at.usar_poder_em = (defensor.x_centro, defensor.y_centro)
+            if not self._desvio_feito and self._t_fase >= 0.45:
+                self._desvio_feito = True
+                if defensor.no_chao:
+                    o_def.pular = (-olhar_def * defensor.altura * 0.5, -defensor.altura * 3.8)
+                o_def.reacao = self._rng.choice(("uau!", "opa!", "desviou!", "boa!"))
+            if self._t_fase >= 1.75:
+                self._turno_atual += 1
+                self._desvio_feito = False
+                self._t_fase = 0.0
+                if self._turno_atual >= self._turnos_batalha:
+                    self._mudar_fase("fim")
+            return oa, ob
+
+        return self._sentar_juntos(a, b, s, 1.6, "gg! ♥", "boa luta! ♥")
 
     # -- soneca --------------------------------------------------------------
 
