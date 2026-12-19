@@ -4,7 +4,7 @@
 # Saída: dist/Pet Desktop.app, dist/pet-desktop-v<versao>-macos.zip
 #        e o instalador dist/pet-desktop-v<versao>-macos.dmg (arrastar para Aplicativos)
 set -euo pipefail
-VERSAO="${1:-1.1.0}"
+VERSAO="${1:-1.2.0}"
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$RAIZ"
 [ -x .venv/bin/python ] || { echo "Crie a .venv antes (scripts/run_dev.sh faz isso)."; exit 1; }

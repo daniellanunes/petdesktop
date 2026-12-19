@@ -26,7 +26,7 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-VERSAO = "1.1.0"  # versão deste código; o release no GitHub usa a tag "v" + VERSAO
+VERSAO = "1.2.0"  # versão deste código; o release no GitHub usa a tag "v" + VERSAO
 REPOSITORIO = "daniellanunes/petdesktop"
 URL_API = f"https://api.github.com/repos/{REPOSITORIO}/releases/latest"
 URL_RELEASES = f"https://github.com/{REPOSITORIO}/releases/latest"

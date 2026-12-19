@@ -40,6 +40,7 @@ __all__ = [
     "definir_atravessavel",
     "definir_inicializacao",
     "inicializacao_ativa",
+    "na_mesa_ativa",
     "ocultar_icone_do_dock",
 ]
 
@@ -57,7 +58,9 @@ _CAN_JOIN_ALL_SPACES = 1 << 0
 _TRANSIENT = 1 << 3
 _STATIONARY = 1 << 4
 _IGNORES_CYCLE = 1 << 6
+_FULL_SCREEN_AUXILIARY = 1 << 8
 _FULL_SCREEN_NONE = 1 << 9
+_COMPORTAMENTO_TELA_CHEIA = _CAN_JOIN_ALL_SPACES | _TRANSIENT | _IGNORES_CYCLE | _FULL_SCREEN_AUXILIARY
 _COMPORTAMENTO_PET = _CAN_JOIN_ALL_SPACES | _TRANSIENT | _STATIONARY | _IGNORES_CYCLE | _FULL_SCREEN_NONE
 
 _NS_NONACTIVATING_PANEL = 1 << 7          # NSWindowStyleMaskNonactivatingPanel
@@ -153,11 +156,14 @@ def _nswindow(widget: Any) -> tuple[_ObjC, int] | None:
 # ---------------------------------------------------------------------------
 
 
-def configurar_janela(widget: Any, *, atravessavel: bool | None = None, nivel: int = NIVEL_STATUS) -> bool:
+def configurar_janela(widget: Any, *, atravessavel: bool | None = None, nivel: int = NIVEL_STATUS,
+                      sobre_tela_cheia: bool = False) -> bool:
     """Aplica nível, comportamento em Spaces, não-ativação e (opcional) o modo atravessável.
 
     Pode ser chamada várias vezes (o Qt às vezes refaz a NSWindow ao mostrar ou ao
     trocar flags). Só funciona depois de a janela nativa existir (``winId()``).
+    ``sobre_tela_cheia`` deixa a janela aparecer também na mesa de um app em tela cheia
+    (o aviso do guardião precisa ser visto antes de fechar alguma coisa).
     """
     alvo = _nswindow(widget)
     if alvo is None:
@@ -165,8 +171,9 @@ def configurar_janela(widget: Any, *, atravessavel: bool | None = None, nivel: i
     objc, janela = alvo
     try:
         objc.enviar(janela, "setLevel:", nivel, restype=None, argtypes=(ctypes.c_long,))
-        objc.enviar(janela, "setCollectionBehavior:", _COMPORTAMENTO_PET, restype=None,
-                    argtypes=(ctypes.c_ulong,))
+        objc.enviar(janela, "setCollectionBehavior:",
+                    _COMPORTAMENTO_TELA_CHEIA if sobre_tela_cheia else _COMPORTAMENTO_PET,
+                    restype=None, argtypes=(ctypes.c_ulong,))
         objc.enviar(janela, "setHidesOnDeactivate:", False, restype=None, argtypes=(ctypes.c_bool,))
         objc.enviar(janela, "setHasShadow:", False, restype=None, argtypes=(ctypes.c_bool,))
         classe_painel = objc.classe("NSPanel")
@@ -206,6 +213,15 @@ def trazer_para_frente(widget: Any, nivel: int = NIVEL_STATUS) -> bool:
     objc.enviar(janela, "setLevel:", nivel, restype=None, argtypes=(ctypes.c_long,))
     objc.enviar(janela, "orderFrontRegardless", restype=None)
     return True
+
+
+def na_mesa_ativa(widget: Any) -> bool:
+    """False se a pessoa está em uma mesa onde a janela não aparece (um app em tela cheia)."""
+    alvo = _nswindow(widget)
+    if alvo is None:
+        return True
+    objc, janela = alvo
+    return bool(objc.enviar(janela, "isOnActiveSpace", restype=ctypes.c_bool))
 
 
 def ocultar_icone_do_dock() -> bool:

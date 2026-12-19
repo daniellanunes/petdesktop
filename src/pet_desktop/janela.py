@@ -24,17 +24,21 @@ from PySide6.QtGui import (
     QCloseEvent,
     QColor,
     QFont,
+    QHideEvent,
     QImage,
     QMouseEvent,
+    QMoveEvent,
     QPainter,
     QPaintEvent,
     QPen,
     QPixmap,
+    QScreen,
 )
 from PySide6.QtWidgets import QApplication, QWidget
 
 from pet_desktop import macos
-from pet_desktop.plataforma import FONTE_INTERFACE, FONTE_MONO
+from pet_desktop.janela_aviso import JanelaFala
+from pet_desktop.plataforma import FONTE_MONO
 
 __all__ = ["InfoDepuracao", "JanelaPet"]
 
@@ -446,7 +450,8 @@ class JanelaPet(QWidget):
         self._timer_clique.timeout.connect(self._emitir_clique_simples)
 
         # Reação visual temporária (ex.: "miau!", "♥", "zzz")
-        self._texto_reacao = ""
+        self._fala: JanelaFala | None = None
+        self._sobre_tela_cheia = False
         self._timer_reacao = QTimer(self)
         self._timer_reacao.setSingleShot(True)
         self._timer_reacao.timeout.connect(self._limpar_reacao)
@@ -647,18 +652,60 @@ class JanelaPet(QWidget):
 
     def mostrar_reacao(self, texto: str, duracao_ms: int = 1200) -> None:
         """Mostra uma reação visual curta (ex.: 'miau!', '♥') sobre o pet."""
-        self._texto_reacao = texto.strip()
-        if not self._texto_reacao:
+        texto = texto.strip()
+        if not texto or not self.isVisible():
             self._limpar_reacao()
             return
-        self._timer_reacao.start(max(150, int(duracao_ms)))
-        self.update()
+        if self._fala is None:
+            self._fala = JanelaFala()
+        self._fala.mostrar(texto, self._tela().logicalDotsPerInch() / 96.0)
+        self._posicionar_fala()
+        self._fala.show()
+        self._fala.raise_()
+        # uma frase maior fica mais tempo, para dar para ler
+        self._timer_reacao.start(max(150, int(duracao_ms), 60 * len(texto) + 600 if len(texto) > 12 else 0))
+
+    def definir_sobre_tela_cheia(self, valor: bool) -> None:
+        """macOS: deixa o pet aparecer (ou não) na mesa de um app em tela cheia."""
+        if macos.NO_MAC and valor != self._sobre_tela_cheia:
+            self._sobre_tela_cheia = valor
+            self._aplicar_estilos_win32()
+            self.manter_no_topo()
+
+    @property
+    def falando(self) -> bool:
+        return self._fala is not None and self._fala.isVisible()
+
+    def calar(self) -> None:
+        """Esconde a fala (há um aviso maior no mesmo lugar)."""
+        self._limpar_reacao()
+
+    def _tela(self) -> QScreen:
+        return QApplication.screenAt(self.geometry().center()) or self.screen()
+
+    def _posicionar_fala(self) -> None:
+        if self._fala is not None:
+            self._fala.acompanhar(self.geometry(), self._tela().geometry())
 
     # -- Eventos Qt e Win32 --------------------------------------------------
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         self._ocultar_faixa_chao(fechar=True)
+        self._limpar_reacao()
+        if self._fala is not None:
+            self._fala.close()
+            self._fala.deleteLater()
+            self._fala = None
         super().closeEvent(event)
+
+    def moveEvent(self, event: QMoveEvent) -> None:  # noqa: N802
+        super().moveEvent(event)
+        if self.falando:
+            self._posicionar_fala()
+
+    def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
+        self._limpar_reacao()
+        super().hideEvent(event)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - nome definido pelo Qt
         painter = QPainter(self)
@@ -670,9 +717,6 @@ class JanelaPet(QWidget):
 
         if self._dev_mode and self._depuracao_visivel:
             self._desenhar_depuracao(painter)
-
-        if self._texto_reacao:
-            self._desenhar_reacao(painter)
 
         painter.end()
 
@@ -834,7 +878,9 @@ class JanelaPet(QWidget):
         api = _api_janela()
         if api is None:
             if macos.NO_MAC:
-                macos.configurar_janela(self, atravessavel=self._atravessavel)
+                macos.configurar_janela(
+                    self, atravessavel=self._atravessavel, sobre_tela_cheia=self._sobre_tela_cheia
+                )
             return
         hwnd = self._hwnd()
         exstyle = api.obter_exstyle(hwnd)
@@ -882,9 +928,9 @@ class JanelaPet(QWidget):
             self.clique_simples.emit()
 
     def _limpar_reacao(self) -> None:
-        if self._texto_reacao:
-            self._texto_reacao = ""
-            self.update()
+        self._timer_reacao.stop()
+        if self._fala is not None:
+            self._fala.hide()
 
     def _cancelar_interacao_em_curso(self) -> None:
         self._timer_clique.stop()
@@ -985,11 +1031,7 @@ class JanelaPet(QWidget):
             largura_caixa = min(largura_max, metricas.horizontalAdvance(texto_visivel) + pad_x * 2)
             altura_caixa = min(self.height() - 4, metricas.height() + pad_y * 2)
 
-            if self._texto_reacao:
-                base_y = (y_chao - 2) if y_chao is not None else (self.height() - 2)
-                y_caixa = max(2, base_y - altura_caixa)
-            else:
-                y_caixa = 2
+            y_caixa = 2
 
             ret_texto = QRect(2, y_caixa, largura_caixa, altura_caixa)
             painter.setPen(QPen(QColor(255, 255, 255, 95), 1))
@@ -1003,37 +1045,4 @@ class JanelaPet(QWidget):
                 texto_visivel,
             )
 
-        painter.restore()
-
-    def _desenhar_reacao(self, painter: QPainter) -> None:
-        painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-
-        tamanho_px = max(10, min(20, round(self.height() * 0.16)))
-        fonte = QFont(FONTE_INTERFACE)
-        fonte.setPixelSize(tamanho_px)
-        fonte.setWeight(QFont.Weight.DemiBold)
-        painter.setFont(fonte)
-
-        metricas = painter.fontMetrics()
-        largura_texto = metricas.horizontalAdvance(self._texto_reacao)
-        altura_texto = metricas.height()
-
-        pad_x = max(5, round(tamanho_px * 0.5))
-        pad_y = max(2, round(tamanho_px * 0.2))
-        largura_bolha = min(self.width() - 4, largura_texto + pad_x * 2)
-        altura_bolha = min(max(16, self.height() // 2), altura_texto + pad_y * 2)
-
-        x_bolha = max(2, (self.width() - largura_bolha) // 2)
-        y_bolha = 2
-        ret = QRect(x_bolha, y_bolha, largura_bolha, altura_bolha)
-        raio = altura_bolha / 2.0
-
-        painter.setPen(QPen(QColor(55, 45, 50, 225), 1.5))
-        painter.setBrush(QColor(255, 252, 245, 238))
-        painter.drawRoundedRect(ret, raio, raio)
-
-        painter.setPen(QColor(45, 35, 40, 255))
-        painter.drawText(ret, Qt.AlignmentFlag.AlignCenter, self._texto_reacao)
         painter.restore()

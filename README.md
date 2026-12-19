@@ -25,6 +25,9 @@
 
 - 🐾 **Anda em cima da barra de tarefas**, sempre por cima das janelas, sem roubar o foco e sem aparecer no Alt+Tab.
 - 🐶🐱 **25 pets para escolher:** gatos e cachorros de várias raças e cores, cada raça com um formato próprio.
+- 🎯 **Ajuda você a focar:** ciclos de foco e pausa, com o tempo aparecendo em cima do pet.
+- 🛡️ **Pet guardião:** abriu o Instagram no meio do foco? Ele corre até a janela, avisa, fecha a aba e traz você de volta ao trabalho.
+- 💧 **Lembretes com som:** beber água, alongar ou o que você escrever, por intervalo, horário ou uma vez só.
 - 🖱️ **Carinho com o mouse:** deixe o cursor parado em cima dele. Ele senta, fecha os olhos e solta coraçõezinhos. Se o carinho durar bastante, ele pega no sono.
 - 🎾 **Brincar de verdade:** o brinquedo fica na sua mão e você joga arrastando o mouse. O cachorro busca a bolinha e traz de volta.
 - 🐕‍🦺🐈 **Vários pets ao mesmo tempo (até 6):** eles brincam entre si sozinhos de vez em quando: se cumprimentam, brincam de pega-pega (o gato sempre foge do cachorro!), fazem lutinha de brincadeira, e quem está acordado deita do lado de quem está dormindo.
@@ -51,6 +54,8 @@ Não precisa instalar nada, nem Python. O Windows pode mostrar o aviso **"O Wind
 
 O pet não aparece no Dock: o menu fica no ícone da **barra de menus**, lá em cima, perto do relógio.
 
+**Permissão para o pet guardião:** no primeiro foco, o macOS pede para ligar o Pet Desktop em **Ajustes do Sistema → Privacidade e Segurança → Acessibilidade**. É o que deixa o pet ver o título da janela ativa e fechar a aba. Sem ela, foco, lembretes e sons funcionam; só o guardião não age. Depois de instalar uma versão nova, pode ser preciso remover o Pet Desktop dessa lista e permitir de novo.
+
 > Requer **macOS 12 ou mais novo**. O app é para Intel; em Mac com Apple Silicon (M1, M2...) ele roda pelo Rosetta 2, que o macOS oferece instalar na primeira vez.
 
 ## Como usar
@@ -63,6 +68,8 @@ Tudo fica no menu: clique com o **botão direito no pet** ou no **ícone da band
 
 | Item do menu | O que faz |
 |---|---|
+| **Foco** | Começa, para, pula ou encerra um ciclo de foco e pausa. |
+| **Configurar foco e lembretes…** | Tempos, lembretes, lista de distrações, sons e o resumo de hoje. |
 | **Brincar** | Bolinha, ossinho e petisco para cachorros; novelo, cordinha, laser e peixinho para gatos; e "Chamar aqui". |
 | **Ocultar pet / Pausar** | Esconde o pet ou congela ele no lugar. |
 | **Velocidade** | Lenta, normal, rápida ou turbo. |
@@ -76,6 +83,25 @@ Tudo fica no menu: clique com o **botão direito no pet** ou no **ícone da band
 | **Verificar atualização** | Confere se saiu versão nova no GitHub e oferece abrir a página de download. |
 
 Com mais de um pet, o menu mostra no topo o nome do pet a que ele se refere: é o último em que você clicou com o botão direito. Velocidade, pausa, ocultar e ignorar cliques valem para todos.
+
+### Foco, lembretes e pet guardião
+
+<p align="center">
+  <img src="docs/midia/guardiao.png" alt="O pet avisa: Ei! Bora focar! Vou fechar: Instagram em 2, com os botões É trabalho e Deixa 5 min" width="270">
+</p>
+
+Em **Foco ▸ Começar**, o pet fica quietinho e mostra o tempo que falta. O padrão é 25 min de foco e 5 de pausa, com uma pausa de 15 a cada 4 focos.
+
+**Se você abrir uma distração durante o foco**, ele corre até a janela, reclama e conta 5 segundos (insistindo, a contagem diminui). Depois fecha a aba e volta para o programa em que você estava. **É trabalho** libera aquele site até o fim do foco; **Deixa 5 min** libera por 5 minutos. Na pausa e fora do foco, ele não fecha nada.
+
+- A lista começa com Instagram, TikTok, Facebook, X, YouTube e Netflix. Dá para desligar, adicionar outros sites ou programas, ou escolher **Só avisar**.
+- No navegador, só a aba é fechada. Se ela for a única aberta, a janela fecha junto. **Um texto não enviado na aba se perde.**
+- O site é reconhecido pelo título da janela ativa, então pode haver engano. A contagem existe para você cancelar.
+- **Privacidade:** o nome do programa e o título da janela ativa são lidos só durante o foco. Não são gravados nem enviados; o resumo guarda apenas contagens, no seu PC.
+
+**Lembretes:** o de água já vem ligado, a cada 60 min. Na hora, o pet faz um som e mostra o balão com **Feito** e **Adiar 10 min**. Durante o foco, os comuns esperam a pausa; os marcados como importantes avisam na hora. Com um programa em tela cheia, sai só uma notificação sem som, e o balão aparece quando você sair dela.
+
+No **Mac**, com um app em tela cheia os pets não aparecem, mas o aviso do guardião aparece por cima dele.
 
 ### Interações com o mouse
 
@@ -157,18 +183,18 @@ No Mac o atalho **Ctrl+Alt+Q** não existe (um atalho global pediria permissão 
 ### Gerando o executável
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Versao 1.1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Versao 1.2.0
 ```
 
-O resultado fica em `dist\pet-desktop\pet-desktop.exe`, e o zip do release em `dist\pet-desktop-v1.1.0-windows.zip` (PyInstaller `--onedir`, que abre mais rápido e gera menos alarme falso de antivírus que `--onefile`).
+O resultado fica em `dist\pet-desktop\pet-desktop.exe`, e o zip do release em `dist\pet-desktop-v1.2.0-windows.zip` (PyInstaller `--onedir`, que abre mais rápido e gera menos alarme falso de antivírus que `--onefile`).
 
 ### Gerando o app para Mac
 
 ```bash
-./scripts/build_macos.sh 1.1.0
+./scripts/build_macos.sh 1.2.0
 ```
 
-O resultado fica em `dist/Pet Desktop.app`, com o instalador em `dist/pet-desktop-v1.1.0-macos.dmg` e o zip em `dist/pet-desktop-v1.1.0-macos.zip`. O script marca o app como `LSUIElement` (sem ícone no Dock) e o assina ad-hoc. O app gerado roda na arquitetura do Python usado no build (Intel ou Apple Silicon).
+O resultado fica em `dist/Pet Desktop.app`, com o instalador em `dist/pet-desktop-v1.2.0-macos.dmg` e o zip em `dist/pet-desktop-v1.2.0-macos.zip`. O script marca o app como `LSUIElement` (sem ícone no Dock) e o assina ad-hoc. O app gerado roda na arquitetura do Python usado no build (Intel ou Apple Silicon).
 
 O número passado em `-Versao` (ou para `build_macos.sh`) precisa ser igual ao `VERSAO` de `src/pet_desktop/atualizacao.py`: é com ele que o app compara as versões em "Verificar atualização".
 
@@ -181,6 +207,7 @@ Os sprites são gerados por código, em pixel art 32×32, sem depender de nenhum
 | `tools/gerar_sprites_placeholder.py` | Gatos e cachorros por **raça** (formato) × **cor** (paleta). Para criar uma cor nova, basta uma linha em `VARIANTES`. |
 | `tools/gerar_pinscher.py` | O pinscher, derivado do desenho da Capitu. |
 | `tools/gerar_capitu.py` | A Capitu, uma cachorrinha desenhada à parte. |
+| `tools/gerar_sons.py` | O latido, o miado e os sininhos. |
 | `tools/gerar_midia_readme.py` | As imagens e os GIFs deste README. |
 
 Cada pet é uma pasta em `assets/<id>/` com a folha de sprites (`<id>.png`) e um JSON que diz o nome, a espécie, a raça e a cor (é isso que monta o menu), o tamanho do quadro, o zoom, a velocidade, a "voz" (`miau`, `au`), as animações (linha, quadros, fps) e as regras de comportamento (quanto tempo fica em cada estado e para qual estado vai depois). Qualquer pasta válida em `assets/` aparece sozinha no menu.
@@ -205,9 +232,19 @@ src/pet_desktop/
   bandeja.py          ícone da bandeja e menu
   brincadeira.py      lógica das brincadeiras
   convivio.py         brincadeiras entre pets (pega-pega, lutinha...) e quando acontecem
+  assistente.py       foco, lembretes e guardião ligados ao app (relógio próprio)
+  foco.py             ciclos de foco e pausa
+  lembretes.py        quando cada lembrete vence
+  distracoes.py       reconhece distrações e decide quando avisar e fechar
+  janela_ativa.py     lê a janela ativa, fecha a aba e volta ao trabalho (Win32)
+  janela_aviso.py     balão com botões e contador do foco
+  janela_config.py    configuração de foco, lembretes, distrações e sons
+  sons.py             toca os sons, com volume
+  resumo.py           contagens do dia
   atualizacao.py      versão do app e verificação de atualização no GitHub
   janela_brinquedo.py desenha o brinquedo
   janela_mao.py       "mão" que segura o brinquedo e pega o clique de arremesso
+  janela_ativa_mac.py o mesmo no macOS (API de Acessibilidade)
   macos.py            integração com o Cocoa (nível, Spaces, Dock, LaunchAgent)
   plataforma.py       fontes e instância única por sistema
 ```
