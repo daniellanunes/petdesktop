@@ -8,6 +8,7 @@ fechada. Rode só em uma máquina de teste: ele age na janela que estiver na fre
 
 from __future__ import annotations
 
+import faulthandler
 import os
 import subprocess
 import sys
@@ -22,6 +23,8 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from pet_desktop import macos  # noqa: E402
 from pet_desktop import main as m  # noqa: E402
+
+faulthandler.dump_traceback_later(120, exit=True)  # travou: mostra onde e sai
 
 CASO, FOTOS = sys.argv[1], Path(sys.argv[2])
 FOTOS.mkdir(parents=True, exist_ok=True)
@@ -55,7 +58,10 @@ def esperar(segundos: float, ate=lambda: False) -> bool:
 
 
 def foto(nome: str) -> None:
-    subprocess.run(["screencapture", "-x", str(FOTOS / f"{CASO}-{nome}.png")], check=False)
+    try:
+        subprocess.run(["screencapture", "-x", str(FOTOS / f"{CASO}-{nome}.png")], check=False, timeout=15)
+    except subprocess.TimeoutExpired:
+        print("a foto travou:", nome)
 
 
 def falhar(motivo: str) -> None:
